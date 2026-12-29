@@ -232,8 +232,10 @@ class GraphPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = geometry.spacing < 9 ? 1.5 : 2;
 
-    // Overlap adjacent cells by a logical pixel to avoid hairline breaks
-    // when the app is zoomed to a fractional device scale.
+    // Extend strokes through the clip for fractional zoom, keeping them
+    // inside this row so they cannot paint over a neighbour's drop outline.
+    canvas.save();
+    canvas.clipRect(Offset.zero & size, doAntiAlias: false);
     const top = -1.0;
     final bottom = size.height + 1;
 
@@ -289,6 +291,8 @@ class GraphPainter extends CustomPainter {
     for (final lane in row.joins) {
       connect(lane, bottom);
     }
+
+    canvas.restore();
 
     if (head) {
       pen

@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_bro/graph.dart';
@@ -134,5 +136,47 @@ void main() {
     await render(rows.last, GraphGeometry.fit(24, 380));
     expect(find.text('NJ'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('tracks reach each edge without covering adjacent rows', (
+    tester,
+  ) async {
+    final row = layout([
+      commit('top', ['middle']),
+      commit('middle', ['bottom']),
+    ])[1];
+
+    for (final scale in [1.0, 1.5, 1.8]) {
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder)
+        ..scale(scale)
+        ..translate(0, 36);
+      final painter = GraphPainter(
+        row: row,
+        geometry: GraphGeometry.fit(1, 200),
+        head: false,
+      );
+      painter.paint(canvas, const Size(200, 36));
+      final picture = recorder.endRecording();
+      final width = (200 * scale).ceil();
+      final rgba = await tester.runAsync(() async {
+        final image = await picture.toImage(width, (108 * scale).ceil());
+        final bytes = await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        );
+        image.dispose();
+
+        return bytes!;
+      });
+      picture.dispose();
+
+      int alpha(int y) =>
+          rgba!.getUint8(4 * (y * width + (20 * scale).floor()) + 3);
+
+      expect(alpha((36 * scale).floor() - 1), 0);
+      expect(alpha((36 * scale).ceil()), 255);
+      expect(alpha((72 * scale).floor() - 1), 255);
+      expect(alpha((72 * scale).ceil()), 0);
+    }
   });
 }
