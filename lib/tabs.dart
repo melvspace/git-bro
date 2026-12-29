@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:headless/ui_kit.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path/path.dart' as p;
 
 import 'preferences.dart';
@@ -170,7 +171,7 @@ class _RepositoryTabsState extends State<RepositoryTabs> {
                           child: Row(
                             children: [
                               Icon(
-                                Icons.folder_outlined,
+                                LucideIcons.folder,
                                 size: 15,
                                 color: selected ? accent : muted,
                               ),
@@ -195,7 +196,7 @@ class _RepositoryTabsState extends State<RepositoryTabs> {
                 IconButton(
                   tooltip: 'Close tab',
                   onPressed: () => widget.onClose(tab),
-                  icon: const Icon(Icons.close, size: 15),
+                  icon: const Icon(LucideIcons.x, size: 15),
                 ),
               ],
             ),

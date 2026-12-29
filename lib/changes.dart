@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:headless/ui_kit.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path/path.dart' as p;
 
 import 'files.dart';
@@ -224,7 +225,10 @@ class _ChangePaneState extends State<_ChangePane> {
             IconButton(
               tooltip: file.status == 'U' ? 'Stage resolution' : '$verb file',
               onPressed: () => widget.onMove([file]),
-              icon: Icon(widget.staged ? Icons.remove : Icons.add, size: 17),
+              icon: Icon(
+                widget.staged ? LucideIcons.minus : LucideIcons.plus,
+                size: 17,
+              ),
             ),
           ],
         ),
@@ -240,7 +244,7 @@ class _ChangePaneState extends State<_ChangePane> {
         text: files.length == 1
             ? p.posix.basename(file.path)
             : '${files.length} files',
-        icon: Icons.description_outlined,
+        icon: LucideIcons.fileText,
       ),
       childWhenDragging: Opacity(opacity: 0.35, child: row),
       child: row,
@@ -289,7 +293,7 @@ class _ChangePaneState extends State<_ChangePane> {
                       IconButton(
                         tooltip: 'Clear selection',
                         onPressed: () => setState(selected.clear),
-                        icon: const Icon(Icons.close, size: 14),
+                        icon: const Icon(LucideIcons.x, size: 14),
                       )
                     else
                       Text(
@@ -320,7 +324,7 @@ class _ChangePaneState extends State<_ChangePane> {
                               : widget.tree.count == 0
                               ? 'Working tree clean'
                               : 'No unstaged changes',
-                          style: const TextStyle(fontSize: 12, color: muted),
+                          style: captionStyle,
                         ),
                       )
                     : ListView.builder(

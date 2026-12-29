@@ -124,7 +124,7 @@ class _CommitDetailsState extends ConsumerState<CommitDetails> {
                 ],
                 Text(
                   '${commit.author}  ·  ${commit.date}',
-                  style: const TextStyle(fontSize: 12, color: muted),
+                  style: captionStyle,
                 ),
               ],
             ),
@@ -174,7 +174,7 @@ class _CommitDetailsState extends ConsumerState<CommitDetails> {
                     child: Row(
                       children: [
                         const Icon(
-                          Icons.description_outlined,
+                          LucideIcons.fileText,
                           size: 16,
                           color: muted,
                         ),

@@ -21,6 +21,9 @@ Future<String?> prompt(
       }
 
       return AlertDialog(
+        scrollable: true,
+        titlePadding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+        contentPadding: const EdgeInsets.all(20),
         title: Text(title),
         content: SizedBox(
           width: 380,
@@ -28,7 +31,9 @@ Future<String?> prompt(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (description != null) Text(description),
+              if (description != null) SelectableText(description),
+              if (field != null && description != null)
+                const SizedBox(height: 12),
               if (field != null)
                 TextField(
                   autofocus: true,
@@ -65,7 +70,7 @@ class DragLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    borderRadius: BorderRadius.circular(6),
+    shape: popupShape,
     color: edge,
     elevation: 8,
     child: Container(

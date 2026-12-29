@@ -109,7 +109,7 @@ class _ConflictViewState extends State<ConflictView> {
                 IconButton(
                   tooltip: 'Cancel',
                   onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close, size: 18),
+                  icon: const Icon(LucideIcons.x, size: 18),
                 ),
               ],
             ),

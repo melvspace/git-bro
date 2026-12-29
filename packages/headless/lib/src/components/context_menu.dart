@@ -89,12 +89,9 @@ Future<T?> showDesktopMenu<T extends Object>({
       color: raised,
       shadowColor: Colors.black87,
       surfaceTintColor: Colors.transparent,
-      textStyle: const TextStyle(color: ink, fontSize: 13),
+      textStyle: bodyStyle,
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
-        side: const BorderSide(color: border),
-      ),
+      shape: popupShape,
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(5),
         child: Column(

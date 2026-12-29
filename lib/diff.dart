@@ -110,8 +110,8 @@ class _DiffViewState extends ConsumerState<DiffView> {
                   child: change
                       ? Icon(
                           checked
-                              ? Icons.check_box
-                              : Icons.check_box_outline_blank,
+                              ? LucideIcons.squareCheck
+                              : LucideIcons.square,
                           size: 15,
                           color: color,
                         )
@@ -214,7 +214,7 @@ class _DiffViewState extends ConsumerState<DiffView> {
               IconButton(
                 tooltip: 'Close diff',
                 onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close, size: 18),
+                icon: const Icon(LucideIcons.x, size: 18),
               ),
             ],
           ),

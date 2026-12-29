@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:headless/ui_kit.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
 
@@ -232,10 +233,7 @@ class _DesktopState extends ConsumerState<Desktop> {
                     children: [
                       TextButton.icon(
                         onPressed: () => select(null),
-                        icon: const Icon(
-                          Icons.account_tree_rounded,
-                          color: accent,
-                        ),
+                        icon: const Icon(LucideIcons.gitFork, color: accent),
                         label: const Text(
                           'Git Bro',
                           style: TextStyle(fontWeight: FontWeight.bold),
@@ -255,12 +253,12 @@ class _DesktopState extends ConsumerState<Desktop> {
                       IconButton(
                         tooltip: 'New tab',
                         onPressed: () => select(null),
-                        icon: const Icon(Icons.add, size: 18),
+                        icon: const Icon(LucideIcons.plus, size: 18),
                       ),
                       const ScaleMenu(),
                       if (MediaQuery.sizeOf(context).width > 650) ...[
-                        action('Open', Icons.folder_open, open),
-                        action('Clone', Icons.download_outlined, clone),
+                        action('Open', LucideIcons.folderOpen, open),
+                        action('Clone', LucideIcons.download, clone),
                       ],
                       const SizedBox(width: 8),
                     ],
@@ -308,7 +306,7 @@ class _DesktopState extends ConsumerState<Desktop> {
           children: [
             const Row(
               children: [
-                Icon(Icons.account_tree_rounded, size: 42, color: accent),
+                Icon(LucideIcons.gitFork, size: 42, color: accent),
                 SizedBox(width: 14),
                 Text(
                   'Git Bro',
@@ -326,12 +324,12 @@ class _DesktopState extends ConsumerState<Desktop> {
               children: [
                 FilledButton.icon(
                   onPressed: open,
-                  icon: const Icon(Icons.folder_open),
+                  icon: const Icon(LucideIcons.folderOpen),
                   label: const Text('Open repository'),
                 ),
                 OutlinedButton.icon(
                   onPressed: clone,
-                  icon: const Icon(Icons.download),
+                  icon: const Icon(LucideIcons.download),
                   label: const Text('Clone repository'),
                 ),
               ],
@@ -354,7 +352,7 @@ class _DesktopState extends ConsumerState<Desktop> {
               ),
             for (final path in recent)
               ListTile(
-                leading: const Icon(Icons.folder_outlined, color: muted),
+                leading: const Icon(LucideIcons.folder, color: muted),
                 title: Text(p.basename(path)),
                 subtitle: Text(path, overflow: TextOverflow.ellipsis),
                 trailing: IconButton(
@@ -363,7 +361,7 @@ class _DesktopState extends ConsumerState<Desktop> {
                     setState(() => recent.remove(path));
                     preferences.save('recent', recent);
                   },
-                  icon: const Icon(Icons.close, size: 16),
+                  icon: const Icon(LucideIcons.x, size: 16),
                 ),
                 onTap: () => open(path),
               ),

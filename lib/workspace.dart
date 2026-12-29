@@ -318,14 +318,14 @@ class _WorkspaceState extends ConsumerState<Workspace> {
           children: [
             action(
               'Continue $operation',
-              Icons.play_arrow,
+              LucideIcons.play,
               repo.tree.hasConflicts
                   ? null
                   : () => execute([operation, '--continue']),
             ),
             action(
               'Abort',
-              Icons.cancel_outlined,
+              LucideIcons.circleX,
               () => execute([
                 operation,
                 '--abort',
@@ -335,7 +335,7 @@ class _WorkspaceState extends ConsumerState<Workspace> {
         ),
       if (repo.tree.hasConflicts)
         const ListTile(
-          leading: Icon(Icons.warning_outlined, color: accent),
+          leading: Icon(LucideIcons.triangleAlert, color: accent),
           title: Text('Unresolved conflicts'),
           subtitle: Text('Open a conflicted file to choose its resolution.'),
         ),
@@ -395,7 +395,7 @@ class _WorkspaceState extends ConsumerState<Workspace> {
                       reset: true,
                     );
                   },
-                  icon: const Icon(Icons.check, size: 16),
+                  icon: const Icon(LucideIcons.check, size: 16),
                   label: const Text('Commit'),
                 ),
               ],
@@ -588,7 +588,7 @@ class _WorkspaceState extends ConsumerState<Workspace> {
           mainAxisSize: MainAxisSize.min,
           children: [
             SelectableText('${state.error}'),
-            action('Retry', Icons.refresh, refresh),
+            action('Retry', LucideIcons.refreshCw, refresh),
           ],
         ),
       );
@@ -672,19 +672,20 @@ class _WorkspaceState extends ConsumerState<Workspace> {
                       child: Text(
                         widget.path,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: muted, fontSize: 11),
+                        style: captionStyle.copyWith(fontSize: 11),
                       ),
                     ),
-                    Flexible(
+                    Expanded(
                       child: Text(
                         repo.upstreamGone
                             ? '${repo.upstream} (gone)'
                             : repo.upstream == null
                             ? repo.branch
                             : '${repo.upstream}   ↑ ${repo.ahead}   ↓ ${repo.behind}',
+                        textAlign: TextAlign.right,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: muted, fontSize: 11),
+                        style: captionStyle.copyWith(fontSize: 11),
                       ),
                     ),
                   ],

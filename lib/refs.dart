@@ -369,24 +369,11 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
           trailing: Text('${widget.repo.tree.count}', style: mono),
         ),
         divider,
-        TextField(
+        SearchField(
           controller: search,
-          style: const TextStyle(fontSize: 13),
-          decoration: InputDecoration(
-            hintText: 'Filter refs',
-            border: InputBorder.none,
-            prefixIcon: const Icon(LucideIcons.listFilter, size: 15),
-            suffixIcon: filtering
-                ? IconButton(
-                    tooltip: 'Clear ref filter',
-                    onPressed: () {
-                      search.clear();
-                      filter();
-                    },
-                    icon: const Icon(Icons.close, size: 15),
-                  )
-                : null,
-          ),
+          hint: 'Filter refs',
+          icon: LucideIcons.listFilter,
+          clearLabel: 'Clear ref filter',
           onChanged: (_) => filter(),
         ),
         divider,

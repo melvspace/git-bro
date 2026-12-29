@@ -10,7 +10,7 @@ import 'repository.dart';
 import 'revision_drag.dart';
 import 'revisions.dart';
 
-const colors = [accent, blue, green, Color(0xffed86ac), Color(0xffd0db73)];
+const colors = [accent, blue, green, rose, lime];
 
 class GraphRow {
   GraphRow(this.commit, this.lane, this.before, this.after);
@@ -314,32 +314,13 @@ class HistoryState extends State<History> {
         child: InkWell(
           onSecondaryTapUp: (event) =>
               widget.onRefMenu(ref, event.globalPosition),
-          child: Container(
-            constraints: BoxConstraints(maxWidth: maxWidth),
-            margin: const EdgeInsets.only(right: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 12, color: color),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    point.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: color,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
+          child: Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: LabelChip(
+              label: point.label,
+              icon: icon,
+              color: color,
+              maxWidth: maxWidth,
             ),
           ),
         ),
@@ -359,43 +340,20 @@ class HistoryState extends State<History> {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: query,
-                focusNode: widget.search,
-                style: const TextStyle(fontSize: 13),
-                decoration: InputDecoration(
-                  hintText: 'Search commits, authors or refs',
-                  border: InputBorder.none,
-                  prefixIcon: const Icon(LucideIcons.search, size: 15),
-                  suffixIcon: filter.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: 'Clear search',
-                          onPressed: () {
-                            query.clear();
-                            search();
-                          },
-                          icon: const Icon(Icons.close, size: 16),
-                        ),
+        SearchField(
+          controller: query,
+          focusNode: widget.search,
+          hint: 'Search commits, authors or refs',
+          onChanged: (_) => search(),
+          trailing: loading
+              ? const SizedBox.square(
+                  dimension: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(
+                  '${rows.length}${next == null ? '' : '+'}',
+                  style: mono.copyWith(color: muted),
                 ),
-                onChanged: (_) => search(),
-              ),
-            ),
-            if (loading)
-              const SizedBox.square(
-                dimension: 14,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            else
-              Text(
-                '${rows.length}${next == null ? '' : '+'}',
-                style: mono.copyWith(color: muted),
-              ),
-            const SizedBox(width: 14),
-          ],
         ),
         divider,
         if (scope != null)
@@ -405,7 +363,7 @@ class HistoryState extends State<History> {
             onTap: () => showRef(null),
             trailing: const Tooltip(
               message: 'Show all refs',
-              child: Icon(Icons.close, size: 14),
+              child: Icon(LucideIcons.x, size: 14),
             ),
           ),
         if (error != null)
@@ -414,7 +372,11 @@ class HistoryState extends State<History> {
               child: Column(
                 children: [
                   Text(error!),
-                  action('Retry', Icons.refresh, () => loadPage(next ?? 0)),
+                  action(
+                    'Retry',
+                    LucideIcons.refreshCw,
+                    () => loadPage(next ?? 0),
+                  ),
                 ],
               ),
             ),

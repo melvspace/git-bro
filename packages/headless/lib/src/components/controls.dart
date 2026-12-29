@@ -48,3 +48,48 @@ Widget item({
     ),
   ),
 );
+
+class LabelChip extends StatelessWidget {
+  const LabelChip({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.maxWidth,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color color;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: BoxConstraints(maxWidth: maxWidth),
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(4),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 12, color: color),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              height: 1.35,
+              color: color,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
