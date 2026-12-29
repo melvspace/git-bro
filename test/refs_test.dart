@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:git_bro/refs.dart';
 import 'package:git_bro/repository.dart';
 
-import 'workflows_test.dart' show fixture;
+import 'git_fixture.dart';
 
 void main() {
   test('keeps namespace and folder boundaries for repeated names', () {

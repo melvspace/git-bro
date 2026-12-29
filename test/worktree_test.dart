@@ -6,7 +6,7 @@ import 'package:git_bro/repository.dart';
 import 'package:git_bro/tabs.dart';
 import 'package:git_bro/worktree.dart';
 
-import 'workflows_test.dart' show fixture;
+import 'git_fixture.dart';
 
 void main() {
   test(

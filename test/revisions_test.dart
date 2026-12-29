@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:git_bro/repository.dart';
 import 'package:git_bro/revisions.dart';
 
-import 'workflows_test.dart' show fixture;
+import 'git_fixture.dart';
 
 Future<Repository> diverged() async {
   final git = await fixture();

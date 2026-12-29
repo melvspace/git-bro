@@ -3,7 +3,7 @@ import 'package:git_bro/history.dart';
 import 'package:git_bro/repository.dart';
 
 import 'revisions_test.dart' show diverged;
-import 'workflows_test.dart' show fixture;
+import 'git_fixture.dart';
 
 void main() {
   test(
