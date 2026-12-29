@@ -269,8 +269,17 @@ class _WorkspaceState extends ConsumerState<Workspace> {
       history.currentState?.reveal(ref);
     },
     onStash: (stash) => menu(repo.stashes[stash]!, {
-      'View changes': () =>
-          view(stash, git.run(['stash', 'show', '-p', '-u', stash])),
+      'View changes': () => view(
+        stash,
+        git.run([
+          'stash',
+          'show',
+          '--no-ext-diff',
+          '-p',
+          '-u',
+          stash,
+        ], preview: true),
+      ),
       for (final command in ['apply', 'pop', 'drop'])
         'Stash $command': () =>
             execute(['stash', command, stash], confirm: '$command $stash?'),
@@ -280,7 +289,7 @@ class _WorkspaceState extends ConsumerState<Workspace> {
   Future<void> view(
     String path,
     Future<String> output, {
-    bool partial = false,
+    Change? change,
   }) async {
     try {
       final diff = await output;
@@ -289,11 +298,15 @@ class _WorkspaceState extends ConsumerState<Workspace> {
 
       final lines = await showDialog<Set<int>>(
         context: context,
-        builder: (_) => DiffView(path: path, diff: diff, partial: partial),
+        builder: (_) => DiffView(path: path, diff: diff, change: change),
       );
 
-      if (lines != null && mounted) {
-        await perform(() => git.applyLines(diff, lines));
+      if (lines == null || !mounted || change == null) return;
+
+      if (lines.isEmpty) {
+        await moveFiles([change]);
+      } else {
+        await perform(() => git.applyLines(diff, lines, change: change));
       }
     } catch (error) {
       if (mounted) notice(context, error);
@@ -351,11 +364,8 @@ class _WorkspaceState extends ConsumerState<Workspace> {
           initialRatio: (prefs.integer('stageSplit') ?? 55) / 100,
           onResize: (value) => prefs.save('stageSplit', (value * 100).round()),
           onMove: moveFiles,
-          onView: (change) => view(
-            change.path,
-            git.diff(change),
-            partial: !change.staged && change.status == 'M',
-          ),
+          onView: (change) =>
+              view(change.path, git.diff(change), change: change),
         ),
       ),
       divider,
@@ -695,6 +705,7 @@ List<String> showArgs(String id) => [
   'show',
   '--format=',
   '--no-ext-diff',
+  '--no-textconv',
   '--no-renames',
   '--diff-merges=first-parent',
   id,
@@ -768,8 +779,10 @@ class CommitDetails extends ConsumerWidget {
               return item(
                 title: path,
                 icon: Icons.description_outlined,
-                onTap: () =>
-                    view(path, git.run([...showArgs(commit.id), '--', path])),
+                onTap: () => view(
+                  path,
+                  git.run([...showArgs(commit.id), '--', path], preview: true),
+                ),
               );
             },
           ),

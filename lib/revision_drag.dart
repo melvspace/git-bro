@@ -224,7 +224,7 @@ class _ComparisonState extends State<Comparison> {
                       trailing: FileCounts(file: file),
                       onTap: () => widget.onView(
                         file.path,
-                        repo.run([...args, '--', file.path]),
+                        repo.run([...args, '--', file.path], preview: true),
                       ),
                     );
                   },
