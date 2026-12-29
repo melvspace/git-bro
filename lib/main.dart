@@ -11,6 +11,7 @@ import 'preferences.dart';
 import 'repository.dart';
 import 'scale.dart';
 import 'style.dart';
+import 'tabs.dart';
 import 'workspace.dart';
 
 Future<void> main(List<String> args) async {
@@ -100,7 +101,8 @@ class Desktop extends ConsumerStatefulWidget {
 }
 
 class _DesktopState extends ConsumerState<Desktop> {
-  final tabs = <String>[];
+  late final session = TabSession(preferences);
+  final visited = <String>{};
   late final preferences = ref.read(preferencesProvider);
   List<String> recent = [];
   bool busy = false;
@@ -110,14 +112,29 @@ class _DesktopState extends ConsumerState<Desktop> {
     super.initState();
     recent = preferences.strings('recent');
 
-    if (widget.initial != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) open(widget.initial);
-      });
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+
+      if (widget.initial != null) await open(widget.initial);
+
+      if (mounted &&
+          session.active != null &&
+          !visited.contains(session.active)) {
+        navigate();
+      }
+    });
   }
 
   void select(String? path) {
+    session.select(path);
+    navigate();
+  }
+
+  void navigate() {
+    final path = session.active;
+
+    if (path != null) visited.add(path);
+
     context.go(
       path == null
           ? '/'
@@ -153,8 +170,6 @@ class _DesktopState extends ConsumerState<Desktop> {
       if (!mounted) return;
 
       setState(() {
-        if (!tabs.contains(root)) tabs.add(root);
-
         recent = [root, ...recent.where((s) => s != root).take(11)];
       });
       select(root);
@@ -179,18 +194,30 @@ class _DesktopState extends ConsumerState<Desktop> {
   }
 
   void close(String path) {
-    setState(() => tabs.remove(path));
+    setState(() {
+      session.close(path);
+      visited.remove(path);
+    });
 
-    if (widget.path == path) select(tabs.lastOrNull);
+    if (widget.path == path) navigate();
   }
 
   @override
   Widget build(BuildContext context) {
     final path = widget.path;
+    final tabs = session.paths;
     final modifier = Platform.isMacOS;
 
     return CallbackShortcuts(
       bindings: {
+        const SingleActivator(LogicalKeyboardKey.tab, control: true): () =>
+            select(session.adjacent(1)),
+        const SingleActivator(
+          LogicalKeyboardKey.tab,
+          control: true,
+          shift: true,
+        ): () =>
+            select(session.adjacent(-1)),
         SingleActivator(
           LogicalKeyboardKey.keyO,
           meta: modifier,
@@ -232,55 +259,25 @@ class _DesktopState extends ConsumerState<Desktop> {
                     ),
                     vertical,
                     Expanded(
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        children: [
-                          for (final tab in tabs)
-                            Tooltip(
-                              message: tab,
-                              child: InkWell(
-                                onTap: () => select(tab),
-                                child: Container(
-                                  width: 172,
-                                  padding: const EdgeInsets.only(left: 14),
-                                  decoration: BoxDecoration(
-                                    color: path == tab ? raised : panel,
-                                    border: Border(
-                                      top: BorderSide(
-                                        color: path == tab ? accent : panel,
-                                        width: 2,
-                                      ),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          p.basename(tab),
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                      IconButton(
-                                        tooltip: 'Close tab',
-                                        onPressed: () => close(tab),
-                                        icon: const Icon(Icons.close, size: 15),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          IconButton(
-                            tooltip: 'New tab',
-                            onPressed: () => select(null),
-                            icon: const Icon(Icons.add, size: 19),
-                          ),
-                        ],
+                      child: RepositoryTabs(
+                        paths: List.of(tabs),
+                        active: path,
+                        onSelect: select,
+                        onClose: close,
+                        onMove: (from, to) =>
+                            setState(() => session.move(from, to)),
                       ),
                     ),
+                    IconButton(
+                      tooltip: 'New tab',
+                      onPressed: () => select(null),
+                      icon: const Icon(Icons.add, size: 18),
+                    ),
                     const ScaleMenu(),
-                    action('Open', Icons.folder_open, open),
-                    action('Clone', Icons.download_outlined, clone),
+                    if (MediaQuery.sizeOf(context).width > 650) ...[
+                      action('Open', Icons.folder_open, open),
+                      action('Clone', Icons.download_outlined, clone),
+                    ],
                     const SizedBox(width: 8),
                   ],
                 ),
@@ -290,15 +287,21 @@ class _DesktopState extends ConsumerState<Desktop> {
               else
                 divider,
               Expanded(
-                child: IndexedStack(
-                  index: path == null ? 0 : tabs.indexOf(path) + 1,
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    home(),
-                    for (final tab in tabs)
-                      Workspace(
+                    if (path == null || !visited.contains(path)) home(),
+                    for (final tab in visited)
+                      Offstage(
                         key: ValueKey(tab),
-                        path: tab,
-                        active: path == tab,
+                        offstage: tab != path,
+                        child: TickerMode(
+                          enabled: path == tab,
+                          child: ExcludeFocus(
+                            excluding: path != tab,
+                            child: Workspace(path: tab, active: path == tab),
+                          ),
+                        ),
                       ),
                   ],
                 ),
@@ -364,7 +367,14 @@ class _DesktopState extends ConsumerState<Desktop> {
                 leading: const Icon(Icons.folder_outlined, color: muted),
                 title: Text(p.basename(path)),
                 subtitle: Text(path, overflow: TextOverflow.ellipsis),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: IconButton(
+                  tooltip: 'Remove from recents',
+                  onPressed: () {
+                    setState(() => recent.remove(path));
+                    preferences.save('recent', recent);
+                  },
+                  icon: const Icon(Icons.close, size: 16),
+                ),
                 onTap: () => open(path),
               ),
           ],

@@ -3,11 +3,18 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 
 final repositoryProvider = FutureProvider.autoDispose
-    .family<Repository, (String, int)>(
-      (ref, key) => Repository.open(key.$1, limit: key.$2),
-    );
+    .family<Repository, (String, int)>((ref, key) async {
+      final repo = await Repository.open(key.$1, limit: key.$2);
+
+      if (!p.equals(key.$1, repo.root)) {
+        throw GitError('The repository at ${key.$1} is no longer available.');
+      }
+
+      return repo;
+    }, retry: (_, _) => null);
 
 class GitError implements Exception {
   const GitError(this.message);
