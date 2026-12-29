@@ -124,6 +124,65 @@ void main() {
     }
   });
 
+  test('manual width preserves zoom and fit shows every loaded lane', () {
+    for (final ratio in [0.7, 1.0, 1.25, 1.8, 2.5]) {
+      final manual = GraphGeometry.fit(
+        30,
+        1300,
+        preferredWidth: 920,
+        pixelRatio: ratio,
+      );
+      final narrow = GraphGeometry.fit(
+        30,
+        471,
+        preferredWidth: 920,
+        pixelRatio: ratio,
+      );
+      final fit = GraphGeometry.fit(
+        30,
+        471,
+        fitAll: true,
+        pixelRatio: ratio,
+      );
+
+      expect(manual.width, 920);
+      expect(manual.maxOffset, 0);
+      expect(narrow.width, narrow.maxWidth);
+      expect(narrow.spacing, manual.spacing);
+      expect(narrow.maxOffset, greaterThan(0));
+      expect(fit.maxOffset, 0);
+      expect(fit.spacing, lessThan(narrow.spacing));
+      expect(fit.center(29), closeTo(fit.width - GraphGeometry.margin, 0.01));
+
+      for (var lane = 0; lane < 30; lane++) {
+        expect(manual.isVisible(lane, 0), isTrue);
+        expect(fit.isVisible(lane, 0), isTrue);
+      }
+
+      final expanded = GraphGeometry.fit(
+        30,
+        1300,
+        fitAll: true,
+        pixelRatio: ratio,
+      );
+      expect(expanded.width, expanded.contentWidth);
+      expect(expanded.spacing, manual.spacing);
+      expect(expanded.maxOffset, 0);
+    }
+  });
+
+  test('widening the pane never takes space away from commit metadata', () {
+    var previous = 0.0;
+
+    for (var width = 380.0; width <= 1500; width++) {
+      final graph = GraphGeometry.fit(30, width);
+      final remaining = width - graph.titleStart;
+
+      expect(remaining, greaterThanOrEqualTo(previous));
+      previous = remaining;
+    }
+  });
+
   testWidgets('avatars follow their lane even in a dense graph', (
     tester,
   ) async {
@@ -157,7 +216,7 @@ void main() {
     final avatar = tester.getCenter(find.text('NJ'));
     expect(avatar.dx, closeTo(wide.center(1), 0.1));
     expect(avatar.dy, closeTo(18, 0.1));
-    expect(tester.getTopLeft(find.text('A commit')).dx, wide.width);
+    expect(tester.getTopLeft(find.text('A commit')).dx, wide.titleStart);
 
     await render(rows.first, wide);
     expect(find.text('NJ'), findsNothing);

@@ -3,17 +3,19 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:headless/ui_kit.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'graph.dart';
+import 'preferences.dart';
 import 'repository.dart';
 import 'revision_drag.dart';
 import 'revisions.dart';
 
 export 'graph.dart';
 
-class History extends StatefulWidget {
+class History extends ConsumerStatefulWidget {
   const History({
     super.key,
     required this.repo,
@@ -36,10 +38,13 @@ class History extends StatefulWidget {
   final RevisionDrop onDrop;
 
   @override
-  State<History> createState() => HistoryState();
+  ConsumerState<History> createState() => HistoryState();
 }
 
-class HistoryState extends State<History> {
+class HistoryState extends ConsumerState<History> {
+  late final prefs = ref.read(preferencesProvider);
+  late double? graphWidth = prefs.integer('graphWidth')?.toDouble();
+  late bool fitGraph = prefs.integer('fitGraph') == 1;
   final scroll = ScrollController();
   final horizontal = ScrollController(keepScrollOffset: false);
   final query = TextEditingController();
@@ -188,6 +193,35 @@ class HistoryState extends State<History> {
     setState(reset);
   }
 
+  void resizeGraph(double delta) {
+    final graph = _geometry;
+
+    if (graph == null || delta == 0) return;
+
+    final start = fitGraph ? graph.width : graphWidth ?? graph.width;
+    final current = start.clamp(graph.minWidth, graph.maxWidth);
+
+    setState(() {
+      graphWidth = (current + delta).clamp(graph.minWidth, graph.maxWidth);
+      fitGraph = false;
+    });
+  }
+
+  void saveGraphWidth() {
+    final width = graphWidth;
+
+    if (width == null || fitGraph) return;
+
+    prefs.save('graphWidth', width.round());
+
+    if (prefs.integer('fitGraph') == 1) prefs.save('fitGraph', 0);
+  }
+
+  void toggleGraphFit() {
+    setState(() => fitGraph = !fitGraph);
+    prefs.save('fitGraph', fitGraph ? 1 : 0);
+  }
+
   void select(GraphRow row) {
     widget.onSelect(row.commit);
 
@@ -277,7 +311,7 @@ class HistoryState extends State<History> {
     // Share the space left by the graph, author and date with the subject.
     return LayoutBuilder(
       builder: (_, box) {
-        if (box.maxWidth < 165) return subject;
+        if (box.maxWidth < 120) return subject;
 
         final count = math.min(box.maxWidth >= 260 ? 2 : 1, refs.length);
         final more = refs.length - count;
@@ -351,9 +385,28 @@ class HistoryState extends State<History> {
                   dimension: 14,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : Text(
-                  '${rows.length}${next == null ? '' : '+'}',
-                  style: mono.copyWith(color: muted),
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (filter.isEmpty && lanes > 1)
+                      IconButton(
+                        tooltip: fitGraph
+                            ? 'Restore graph width'
+                            : 'Fit all $lanes lanes',
+                        onPressed: toggleGraphFit,
+                        icon: Icon(
+                          fitGraph
+                              ? LucideIcons.unfoldHorizontal
+                              : LucideIcons.foldHorizontal,
+                          size: 15,
+                          color: fitGraph ? accent : muted,
+                        ),
+                      ),
+                    Text(
+                      '${rows.length}${next == null ? '' : '+'}',
+                      style: mono.copyWith(color: muted),
+                    ),
+                  ],
                 ),
         ),
         divider,
@@ -397,12 +450,14 @@ class HistoryState extends State<History> {
                       lanes,
                       box.maxWidth,
                       pixelRatio: MediaQuery.devicePixelRatioOf(context),
+                      preferredWidth: graphWidth,
+                      fitAll: fitGraph,
                     )
                   : null;
               _geometry = graph;
 
-              final contentWidth = box.maxWidth - (graph?.width ?? 12);
-              final showAuthor = contentWidth >= 460;
+              final contentWidth = box.maxWidth - (graph?.titleStart ?? 12);
+              final showAuthor = contentWidth >= GraphGeometry.authorThreshold;
               final showDate = contentWidth >= 300;
 
               final list = ListView.builder(
@@ -477,10 +532,31 @@ class HistoryState extends State<History> {
                 },
               );
 
-              return GraphViewport(
-                geometry: graph,
-                controller: horizontal,
-                child: list,
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  GraphViewport(
+                    geometry: graph,
+                    controller: horizontal,
+                    child: list,
+                  ),
+                  if (graph != null && rows.isNotEmpty) ...[
+                    Positioned(
+                      left: graph.width,
+                      top: 0,
+                      bottom: 0,
+                      child: vertical,
+                    ),
+                    SplitHandle(
+                      key: const ValueKey('graph-divider'),
+                      axis: Axis.horizontal,
+                      offset: graph.width,
+                      onDrag: resizeGraph,
+                      onEnd: saveGraphWidth,
+                      onReset: toggleGraphFit,
+                    ),
+                  ],
+                ],
               );
             },
           ),

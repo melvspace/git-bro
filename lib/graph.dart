@@ -86,36 +86,61 @@ class GraphGeometry {
     required this.width,
     required this.contentWidth,
     required this.spacing,
+    required this.minWidth,
+    required this.maxWidth,
   });
 
   static const margin = 20.0;
+  static const titleGap = 8.0;
+  static const authorThreshold = 460.0;
 
   factory GraphGeometry.fit(
     int lanes,
     double available, {
     double pixelRatio = 1,
+    double? preferredWidth,
+    bool fitAll = false,
   }) {
     // ScaleViewport already includes UI zoom in the pixel ratio. Snap the
     // pitch once, independently of the pane width and loaded history.
-    final spacing = (28 * pixelRatio).round() / pixelRatio;
+    final pitch = (28 * pixelRatio).round() / pixelRatio;
     final span = math.max(0, lanes - 1);
-    final budget = math.min(272.0, available * 0.40);
-    final capacity = ((budget - 2 * margin) / spacing).round();
-    final visibleSpan = capacity.clamp(0, span);
+    final natural = 2 * margin + pitch * span;
+
+    // Keep room for the subject, and for pinned commits on both edges.
+    final maxWidth = available - math.min(144.0, available / 2);
+    final minWidth = math.min(maxWidth, math.min(natural, 102.0));
+
+    // Grow the column continuously. Rounding its width to whole lanes
+    // would repeatedly hide and show metadata while resizing the window.
+    final budget = math.max(
+      available * 0.45,
+      available - titleGap - authorThreshold,
+    );
+    final automatic = math.min(natural, budget);
+    final requested = fitAll ? natural : preferredWidth ?? automatic;
+    final width = requested.clamp(minWidth, maxWidth);
+
+    // Only an explicit fit may shrink the pitch.
+    final compact = fitAll && width < natural && span > 0;
+    final spacing = compact ? math.max(0.0, width - 2 * margin) / span : pitch;
 
     return GraphGeometry._(
-      width: math.min(available, 2 * margin + spacing * visibleSpan),
-      contentWidth: 2 * margin + spacing * span,
+      width: width,
+      contentWidth: fitAll ? width : natural,
       spacing: spacing,
+      minWidth: minWidth,
+      maxWidth: maxWidth,
     );
   }
 
-  final double width, contentWidth, spacing;
+  final double width, contentWidth, spacing, minWidth, maxWidth;
 
-  double get maxOffset => contentWidth - width;
+  double get maxOffset => math.max(0, contentWidth - width);
+  double get titleStart => width + titleGap;
   double get gutter => math.min(34.0, width / 3);
 
-  double center(int lane) => margin + spacing * lane;
+  double center(int lane) => math.min(width / 2, margin) + spacing * lane;
 
   double left(double offset) => offset > 0 ? gutter : 0;
   double right(double offset) => offset < maxOffset ? width - gutter : width;
@@ -301,7 +326,7 @@ class CommitGraph extends StatelessWidget {
               ),
             ),
           Padding(
-            padding: EdgeInsets.only(left: geometry.width),
+            padding: EdgeInsets.only(left: geometry.titleStart),
             child: child,
           ),
         ],
@@ -323,8 +348,14 @@ class GraphPainter extends CustomPainter {
   final bool head;
   final double offset;
 
-  double get radius => row.merge ? 6.2 : 12;
-  bool get showInitials => !row.merge;
+  double get radius {
+    final limit = row.merge ? 6.2 : 12.0;
+    final fraction = row.merge ? 0.28 : 0.43;
+
+    return (geometry.spacing * fraction).clamp(1.5, limit);
+  }
+
+  bool get showInitials => !row.merge && radius >= 8;
   bool get pinned => !geometry.isVisible(row.lane, offset);
 
   // Offscreen commits keep a marker at the edge, separate from visible tracks.
@@ -363,7 +394,7 @@ class GraphPainter extends CustomPainter {
     );
     pen
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
+      ..strokeWidth = (geometry.spacing / 6).clamp(0.7, 2.0);
 
     // Extend strokes through the clip for fractional zoom, keeping them
     // inside this row so they cannot paint over a neighbour's drop outline.
@@ -434,21 +465,22 @@ class GraphPainter extends CustomPainter {
     canvas.restore();
 
     if (head) {
+      final ring = radius + math.min(3.3, geometry.spacing * 0.16);
       pen
         ..style = PaintingStyle.fill
         ..color = base;
       canvas.drawCircle(
         center,
-        radius + 3.3,
+        ring,
         pen,
       );
       pen
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.8
+        ..strokeWidth = (geometry.spacing / 6).clamp(0.8, 1.8)
         ..color = green;
       canvas.drawCircle(
         center,
-        radius + 3.3,
+        ring,
         pen,
       );
     }

@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_bro/history.dart';
 import 'package:git_bro/repository.dart';
@@ -31,19 +32,21 @@ void main() {
       ]);
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SizedBox(
-            width: 471,
-            child: History(
-              repo: repo,
-              selected: null,
-              search: search,
-              onSelect: (commit) => selected = commit,
-              onMenu: (_, _) {},
-              onRefMenu: (_, _) {},
-              onBranch: (_) {},
-              onDrop: (_, _, _) {},
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 471,
+              child: History(
+                repo: repo,
+                selected: null,
+                search: search,
+                onSelect: (commit) => selected = commit,
+                onMenu: (_, _) {},
+                onRefMenu: (_, _) {},
+                onBranch: (_) {},
+                onDrop: (_, _, _) {},
+              ),
             ),
           ),
         ),

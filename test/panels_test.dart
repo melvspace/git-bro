@@ -26,6 +26,93 @@ Widget _app(Repository repo, Preferences preferences) => ProviderScope(
 );
 
 void main() {
+  testWidgets('resize, fit and restore a 30-lane graph across restarts', (
+    tester,
+  ) async {
+    final repo = (await tester.runAsync(diverged))!;
+    final values = <String, Object?>{
+      'uiScale': 180,
+      'refsWidth': 241,
+      'detailsWidth': 566,
+    };
+    repo.commits.addAll([
+      for (var i = 0; i < 30; i++)
+        Commit(['branch-$i', 'base', 'Test', '2026-10-10', 'Branch $i']),
+    ]);
+
+    final size = ScaleController.initialSize(Preferences.memory(values));
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    Future<void> start() async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(_app(repo, Preferences.memory(values)));
+      await tester.pumpAndSettle();
+    }
+
+    final handle = find.byKey(const ValueKey('graph-divider'));
+
+    GraphGeometry graph() =>
+        tester.widget<CommitGraph>(find.byType(CommitGraph).first).geometry;
+
+    await start();
+    final original = graph();
+    final history = tester.state<HistoryState>(find.byType(History));
+    history.horizontal.jumpTo(90);
+    await tester.pumpAndSettle();
+    await tester.drag(
+      handle,
+      const Offset(198, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    final manual = graph();
+    expect(manual.width, greaterThan(272));
+    expect(manual.width - original.width, closeTo(110, 0.01));
+    expect(manual.spacing, original.spacing);
+    expect(values['graphWidth'], manual.width.round());
+    expect(history.horizontal.offset, 90);
+
+    await tester.tap(handle);
+    await tester.pump(const Duration(milliseconds: 75));
+    await tester.tap(handle);
+    await tester.pumpAndSettle();
+    expect(graph().isVisible(29, 0), isTrue);
+    expect(history.horizontal.hasClients, isFalse);
+    expect(find.byTooltip('Restore graph width'), findsOneWidget);
+
+    await start();
+    expect(graph().maxOffset, 0);
+    expect(graph().spacing, lessThan(manual.spacing));
+    await tester.tap(find.byTooltip('Restore graph width'));
+    await tester.pumpAndSettle();
+    expect(graph().width, manual.width.roundToDouble());
+    expect(graph().spacing, manual.spacing);
+    expect(find.byTooltip('Fit all 30 lanes'), findsOneWidget);
+
+    tester.view.physicalSize = const Size(1800, 1152);
+    await tester.pumpAndSettle();
+    expect(graph().width, lessThan(manual.width));
+    tester.view.physicalSize = size;
+    await tester.pumpAndSettle();
+    expect(graph().width, manual.width.roundToDouble());
+
+    await tester.tap(find.byTooltip('Fit all 30 lanes'));
+    await tester.pumpAndSettle();
+    final fitted = graph();
+    await tester.drag(
+      handle,
+      const Offset(-108, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(graph().width, closeTo(fitted.width - 60, 0.01));
+    expect(graph().spacing, manual.spacing);
+    expect(values['fitGraph'], 0);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('wide history keeps lanes and branch labels readable at 180%', (
     tester,
   ) async {
@@ -103,7 +190,10 @@ void main() {
       await tester.pumpAndSettle();
       final refs = find.byType(ReferencePanel);
       final splitters = find.byWidgetPredicate(
-        (w) => w is SplitHandle && w.axis == Axis.horizontal,
+        (w) =>
+            w is SplitHandle &&
+            w.axis == Axis.horizontal &&
+            w.key != const ValueKey('graph-divider'),
       );
       final graph = tester.getRect(find.byType(History));
       final right = tester.getRect(find.byType(ChangePanes));
