@@ -40,7 +40,7 @@ async function createWindow() {
     height,
     minWidth: 520,
     minHeight: 420,
-    title: 'Git Bro',
+    title: 'GIT3',
     icon: iconPath,
     backgroundColor: '#17181b',
     show: false,

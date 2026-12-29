@@ -15,16 +15,17 @@ export class PreferencesService extends Context.Tag('PreferencesService')<
 >() {}
 
 export function resolveDefaultDataDir(): string {
+  if (process.env.GIT3_DATA_DIR) return process.env.GIT3_DATA_DIR
   if (process.env.GIT_BRO_DATA_DIR) return process.env.GIT_BRO_DATA_DIR
   const xdg = process.env.XDG_CONFIG_HOME
-  if (xdg) return path.join(xdg, 'git-bro')
+  if (xdg) return path.join(xdg, 'git3')
   if (process.platform === 'darwin') {
-    return path.join(os.homedir(), 'Library', 'Application Support', 'git-bro')
+    return path.join(os.homedir(), 'Library', 'Application Support', 'git3')
   }
   if (process.platform === 'win32' && process.env.APPDATA) {
-    return path.join(process.env.APPDATA, 'git-bro')
+    return path.join(process.env.APPDATA, 'git3')
   }
-  return path.join(os.homedir(), '.config', 'git-bro')
+  return path.join(os.homedir(), '.config', 'git3')
 }
 
 export function makePreferencesServiceLive(dataDir = resolveDefaultDataDir()) {
