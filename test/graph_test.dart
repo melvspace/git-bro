@@ -35,7 +35,6 @@ void main() {
         expect(row.lane, whole[i].lane);
         expect(row.before, whole[i].before);
         expect(row.after, whole[i].after);
-        expect(row.joins, whole[i].joins);
       }
     }
   });
@@ -58,21 +57,22 @@ void main() {
     expect(rows.last.after, isEmpty);
   });
 
-  test('dense histories share an existing path without losing its edge', () {
-    final siblings = List.generate(8, (index) => 'branch-$index');
-    final rows = layout([
-      commit('octopus', siblings),
-      commit(siblings.last, [siblings.first]),
-      for (final id in siblings.skip(1).take(6)) commit(id),
-      commit(siblings.first),
-    ]);
+  test('wide histories keep every branch separate until its parent', () {
+    final tips = [
+      for (var i = 0; i < 30; i++) commit('tip-$i', ['base']),
+    ];
+    final first = layout(tips.sublist(0, 12));
+    final rest = layout(
+      [...tips.skip(12), commit('base')],
+      initial: first.last.after,
+    );
 
-    expect(rows.first.after, siblings);
-    expect(rows[1].lane, 7);
-    expect(rows[1].joins, [0]);
-    expect(rows[1].after, siblings.take(7));
-    expect(rows.last.before, [siblings.first]);
-    expect(rows.last.after, isEmpty);
+    expect([...first, ...rest].map((row) => row.lane), [
+      for (var i = 0; i < tips.length; i++) i,
+      0,
+    ]);
+    expect(rest.last.before, List.filled(tips.length, 'base'));
+    expect(rest.last.after, isEmpty);
   });
 
   test('initials preserve graphemes and support single names', () {

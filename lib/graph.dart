@@ -13,32 +13,27 @@ class GraphRow {
     required this.lane,
     required this.before,
     required this.after,
-    this.joins = const [],
   });
 
   const GraphRow.filtered(this.commit)
     : lane = 0,
       before = const [],
-      after = const [],
-      joins = const [];
+      after = const [];
 
   final Commit commit;
   final int lane;
   final List<String?> before, after;
-  final List<int> joins;
 
   int get extent => math.max(lane + 1, math.max(before.length, after.length));
   bool get merge => commit.parents.length > 1;
 }
 
-// A slot carries the ID of the ancestor it is waiting for. Freeing a slot
-// never shifts its neighbours. Keep separate paths to a common ancestor in
-// the first six lanes, then share a track on unusually wide merges.
+// Each lane waits for its own parent. Parallel lanes meet at that parent,
+// even when it appears on a later page. Vacancies never shift other lanes.
 List<GraphRow> layout(
   List<Commit> history, {
   List<String?> initial = const [],
 }) {
-  const separateLanes = 6;
   final lanes = [...initial];
   final rows = <GraphRow>[];
   var before = initial;
@@ -57,15 +52,10 @@ List<GraphRow> layout(
       if (lanes[i] == commit.id) lanes[i] = null;
     }
 
-    List<int>? joins;
-
     for (final (index, parent) in commit.parents.indexed) {
       final slot = index == 0 ? lane : vacancy();
-      final existing = lanes.indexOf(parent);
 
-      if (slot >= separateLanes && existing >= 0) {
-        (joins ??= []).add(existing);
-      } else if (slot == lanes.length) {
+      if (slot == lanes.length) {
         lanes.add(parent);
       } else {
         lanes[slot] = parent;
@@ -83,7 +73,6 @@ List<GraphRow> layout(
         lane: lane,
         before: before,
         after: after,
-        joins: joins ?? const [],
       ),
     );
     before = after;
@@ -440,10 +429,6 @@ class GraphPainter extends CustomPainter {
 
       if (from != null) connect(i, top);
       if (row.after.elementAtOrNull(i) != null) connect(i, bottom);
-    }
-
-    for (final lane in row.joins) {
-      connect(lane, bottom);
     }
 
     canvas.restore();
