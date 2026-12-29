@@ -11,6 +11,7 @@ import 'conflict.dart';
 import 'conflict_view.dart';
 import 'details.dart';
 import 'diff.dart';
+import 'git_menus.dart';
 import 'history.dart';
 import 'panels.dart';
 import 'preferences.dart';
@@ -146,24 +147,6 @@ class _WorkspaceState extends ConsumerState<Workspace> {
     ]);
   }
 
-  Future<void> menu(String title, Map<String, VoidCallback> actions) async {
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: Text(title),
-        children: [
-          for (final name in actions.keys)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, name),
-              child: Text(name),
-            ),
-        ],
-      ),
-    );
-
-    if (mounted) actions[choice]?.call();
-  }
-
   Future<void> push(Revision source, [String? remote]) async {
     final plan = await showDialog<BranchPush>(
       context: context,
@@ -179,59 +162,14 @@ class _WorkspaceState extends ConsumerState<Workspace> {
     });
   }
 
-  void refsMenu(Repository repo, String ref) {
-    final name = ref.split('/').skip(2).join('/');
-    final local = ref.startsWith('refs/heads/');
-    final remote = ref.startsWith('refs/remotes/');
-    final current = local && repo.branch == name;
-
-    menu(name, {
-      if (!current) ...{
-        if (local)
-          'Switch to branch': () => execute(['switch', '--', name])
-        else if (remote)
-          'Track remote branch': () => execute(['switch', '--track', ref])
-        else
-          'Check out detached': () => execute(['switch', '--detach', ref]),
-        'Merge into ${repo.branch}': () => execute([
-          'merge',
-          '--no-edit',
-          ref,
-        ], confirm: 'Merge $name into ${repo.branch}?'),
-        'Rebase ${repo.branch} onto this ref': () => execute([
-          'rebase',
-          ref,
-        ], confirm: 'Replay ${repo.branch} on $name?'),
-      },
-      if (local && repo.remotes.isNotEmpty)
-        'Push branch…': () => push(Revision.ref(repo, ref)),
-      'Show history': () => history.currentState?.showRef(ref),
-      'Create branch here': () => named('branch', ref),
-      if (local)
-        'Rename branch': () async {
-          final next = await prompt(context, 'Rename $name', field: 'New name');
-
-          if (next != null && mounted) {
-            await execute(['branch', '-m', '--', name, next]);
-          }
-        },
-      if (local && !current)
-        'Delete merged branch': () =>
-            execute(['branch', '-d', '--', name], confirm: 'Delete $name?'),
-      if (!local && !remote)
-        'Delete local tag': () =>
-            execute(['tag', '-d', '--', name], confirm: 'Delete tag $name?'),
-    });
-  }
-
-  Future<void> drop(Revision source, Revision target) async {
+  Future<void> drop(Revision source, Revision target, Offset position) async {
     if (busy) return;
 
     final actions = revisionActions(source, target);
 
     if (actions.isEmpty) return;
 
-    final choice = await chooseRevisionAction(context, actions);
+    final choice = await chooseRevisionAction(context, actions, position);
 
     if (choice == null || !mounted) return;
 
@@ -282,32 +220,15 @@ class _WorkspaceState extends ConsumerState<Workspace> {
     });
   }
 
-  Widget sidebar(Repository repo) => ReferencePanel(
+  Widget sidebar(Repository repo, GitMenus menus) => ReferencePanel(
     repo: repo,
     onChanges: () => pick(null),
     onDrop: drop,
     onPublish: push,
     changesSelected: selected == null,
-    onMenu: (ref) => refsMenu(repo, ref),
-    onRef: (ref) {
-      history.currentState?.reveal(ref);
-    },
-    onStash: (stash) => menu(repo.stashes[stash]!, {
-      'View changes': () => view(
-        stash,
-        git.run([
-          'stash',
-          'show',
-          '--no-ext-diff',
-          '-p',
-          '-u',
-          stash,
-        ], preview: true),
-      ),
-      for (final command in ['apply', 'pop', 'drop'])
-        'Stash $command': () =>
-            execute(['stash', command, stash], confirm: '$command $stash?'),
-    }),
+    onMenu: menus.reference,
+    onRef: (ref) => history.currentState?.reveal(ref),
+    onStash: menus.stash,
   );
 
   Future<void> view(
@@ -675,6 +596,17 @@ class _WorkspaceState extends ConsumerState<Workspace> {
 
     if (repo == null) return const Center(child: CircularProgressIndicator());
 
+    final menus = GitMenus(
+      context: context,
+      repo: repo,
+      execute: execute,
+      runAction: runAction,
+      named: named,
+      push: push,
+      history: (ref) => history.currentState?.showRef(ref),
+      view: view,
+    );
+
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.f5): refresh,
@@ -714,7 +646,7 @@ class _WorkspaceState extends ConsumerState<Workspace> {
                   showDetails: showDetails,
                   overlay: overlay,
                   dismiss: () => setState(() => overlay = false),
-                  references: sidebar(repo),
+                  references: sidebar(repo, menus),
                   details: details(repo),
                   graph: History(
                     key: history,
@@ -722,14 +654,9 @@ class _WorkspaceState extends ConsumerState<Workspace> {
                     selected: selected?.id,
                     onSelect: pick,
                     onDrop: drop,
-                    onRefMenu: (ref) => refsMenu(repo, ref),
+                    onRefMenu: menus.reference,
                     search: search,
-                    onMenu: (commit) => menu(commit.subject, {
-                      'Copy commit hash': () =>
-                          Clipboard.setData(ClipboardData(text: commit.id)),
-                      'Create branch here': () => named('branch', commit.id),
-                      'Tag commit': () => named('tag', commit.id),
-                    }),
+                    onMenu: menus.commit,
                   ),
                 ),
               ),

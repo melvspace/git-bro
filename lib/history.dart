@@ -118,9 +118,9 @@ class History extends StatefulWidget {
   final Repository repo;
   final String? selected;
   final ValueChanged<Commit> onSelect;
-  final ValueChanged<Commit> onMenu;
+  final ItemMenu<Commit> onMenu;
   final FocusNode search;
-  final ValueChanged<String> onRefMenu;
+  final ItemMenu<String> onRefMenu;
   final RevisionDrop onDrop;
 
   @override
@@ -302,16 +302,8 @@ class HistoryState extends State<History> {
 
   Widget badge(String ref, double maxWidth) {
     final point = Revision.ref(widget.repo, ref);
-    final color = point.current
-        ? green
-        : point.tag
-        ? accent
-        : blue;
-    final icon = point.tag
-        ? LucideIcons.tag
-        : point.remote
-        ? LucideIcons.cloud
-        : LucideIcons.gitBranch;
+    final color = revisionColor(point);
+    final icon = revisionIcon(point);
 
     return RevisionHandle(
       key: ValueKey(ref),
@@ -320,7 +312,8 @@ class HistoryState extends State<History> {
       child: Tooltip(
         message: '${point.label} • Drag onto another branch or commit',
         child: InkWell(
-          onSecondaryTap: () => widget.onRefMenu(ref),
+          onSecondaryTapUp: (event) =>
+              widget.onRefMenu(ref, event.globalPosition),
           child: Container(
             constraints: BoxConstraints(maxWidth: maxWidth),
             margin: const EdgeInsets.only(right: 6),
@@ -460,7 +453,8 @@ class HistoryState extends State<History> {
                   color: widget.selected == commit.id ? edge : base,
                   child: InkWell(
                     onTap: () => widget.onSelect(commit),
-                    onSecondaryTap: () => widget.onMenu(commit),
+                    onSecondaryTapUp: (event) =>
+                        widget.onMenu(commit, event.globalPosition),
                     child: Row(
                       children: [
                         if (filter.isEmpty)

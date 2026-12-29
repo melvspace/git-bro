@@ -1,4 +1,6 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_bro/history.dart';
@@ -54,9 +56,14 @@ void main() {
       }
 
       await drag(graph('feature/foo/bar'), sidebar('main'));
-      expect(find.text('Merge feature/foo/bar into main'), findsOneWidget);
-      expect(find.text('Rebase feature/foo/bar onto main'), findsOneWidget);
-      await tester.tap(find.text('Merge feature/foo/bar into main'));
+      expect(find.text('Merge into target…'), findsOneWidget);
+      expect(find.text('Choose an action'), findsNothing);
+      final anchor = tester.getCenter(sidebar('main'));
+      final popup = tester.getRect(find.text('SOURCE'));
+      expect(popup.left, closeTo(anchor.dx + 20, 6));
+      expect(popup.top, closeTo(anchor.dy + 20, 8));
+      expect(find.text('Rebase source onto target…'), findsOneWidget);
+      await tester.tap(find.text('Merge into target…'));
       await tester.pumpAndSettle();
       expect(find.text('Merge feature/foo/bar into main?'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
@@ -67,19 +74,31 @@ void main() {
       await tester.tap(sidebar('foo'));
       await tester.pumpAndSettle();
       await drag(sidebar('bar'), graph('main'));
-      expect(find.text('Squash feature/foo/bar into main'), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
+      expect(find.text('Squash and stage…'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
 
       await drag(graph('Topic'), graph('main'));
       expect(find.textContaining('Cherry-pick '), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
 
       await drag(graph('Topic'), graph('Main'));
       expect(find.textContaining('Compare '), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
+      await tester.tap(graph('main'), buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Show history'), findsOneWidget);
+      expect(find.text('Copy commit subject'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await tester.tap(graph('Topic'), buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Copy commit hash'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+
       final after = await tester.runAsync(() => Repository.open(repo.root));
       expect(after!.head, repo.head);
       expect(after.refs, repo.refs);

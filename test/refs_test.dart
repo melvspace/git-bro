@@ -71,10 +71,10 @@ void main() {
               child: ReferencePanel(
                 repo: repo!,
                 onChanges: () {},
-                onDrop: (_, _) {},
+                onDrop: (_, _, _) {},
                 onRef: actions.add,
-                onMenu: actions.add,
-                onStash: actions.add,
+                onMenu: (ref, _) => actions.add(ref),
+                onStash: (stash, _) => actions.add(stash),
                 changesSelected: true,
               ),
             ),

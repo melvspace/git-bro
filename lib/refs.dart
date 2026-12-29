@@ -147,7 +147,8 @@ class ReferencePanel extends ConsumerStatefulWidget {
 
   final Repository repo;
   final VoidCallback onChanges;
-  final ValueChanged<String> onRef, onMenu, onStash;
+  final ValueChanged<String> onRef;
+  final ItemMenu<String> onMenu, onStash;
   final bool changesSelected;
   final RevisionDrop onDrop;
   final void Function(Revision, String)? onPublish;
@@ -250,26 +251,22 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
     void activate() {
       if (folder) {
         if (!filtering) toggle(node.path);
-      } else if (stash) {
-        widget.onStash(node.path);
       } else {
         widget.onRef(node.path);
       }
     }
 
-    void menu() {
-      if (stash) {
-        widget.onStash(node.path);
-      } else {
-        widget.onMenu(node.path);
-      }
+    void menu(Offset position) {
+      final open = stash ? widget.onStash : widget.onMenu;
+      open(node.path, position);
     }
 
     final row = Material(
       color: active ? raised : panel,
       child: InkWell(
-        onTap: activate,
-        onSecondaryTap: folder ? null : menu,
+        onTap: stash ? null : activate,
+        onTapUp: stash ? (event) => menu(event.globalPosition) : null,
+        onSecondaryTapUp: folder ? null : (event) => menu(event.globalPosition),
         child: Padding(
           padding: EdgeInsets.only(left: 9 + indent, right: 6),
           child: Row(
@@ -308,14 +305,10 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
                   ),
                 )
               else
-                IconButton(
+                MenuTrigger(
                   tooltip: 'Ref actions',
-                  onPressed: menu,
-                  icon: const Icon(
-                    LucideIcons.ellipsis,
-                    size: 15,
-                    color: muted,
-                  ),
+                  onOpen: menu,
+                  icon: LucideIcons.ellipsis,
                 ),
             ],
           ),

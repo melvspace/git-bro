@@ -4,7 +4,11 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'revisions.dart';
 
-typedef RevisionDrop = void Function(Revision source, Revision target);
+typedef RevisionDrop = void Function(
+  Revision source,
+  Revision target,
+  Offset position,
+);
 
 class RevisionHandle extends StatelessWidget {
   const RevisionHandle({
@@ -21,7 +25,7 @@ class RevisionHandle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DragTarget<Revision>(
     onWillAcceptWithDetails: (event) => revision.accepts(event.data),
-    onAcceptWithDetails: (event) => onDrop(event.data, revision),
+    onAcceptWithDetails: (event) => onDrop(event.data, revision, event.offset),
     builder: (_, candidates, _) {
       final hover = candidates.isNotEmpty;
 
@@ -62,57 +66,78 @@ IconData operationIcon(RevisionOperation kind) => switch (kind) {
   RevisionOperation.compare => LucideIcons.gitCompareArrows,
 };
 
+IconData revisionIcon(Revision point) {
+  if (point.ref == null) return LucideIcons.gitCommitHorizontal;
+  if (point.remote) return LucideIcons.cloud;
+  if (point.tag) return LucideIcons.tag;
+
+  return LucideIcons.gitBranch;
+}
+
+Color revisionColor(Revision point) => point.current
+    ? green
+    : point.tag
+    ? accent
+    : blue;
+
+String dropLabel(RevisionAction action) => switch (action.kind) {
+  RevisionOperation.merge => 'Merge into target…',
+  RevisionOperation.squash => 'Squash and stage…',
+  RevisionOperation.rebase =>
+    action.source.local
+        ? 'Rebase source onto target…'
+        : 'Rebase target onto source…',
+  RevisionOperation.cherryPick => 'Cherry-pick onto target…',
+  RevisionOperation.push => 'Push to remote branch…',
+  RevisionOperation.compare => 'Compare changes',
+};
+
 Future<RevisionAction?> chooseRevisionAction(
   BuildContext context,
   List<RevisionAction> actions,
-) => showDialog<RevisionAction>(
-  context: context,
-  builder: (context) => AlertDialog(
-    title: const Text('Choose an action'),
-    contentPadding: const EdgeInsets.only(top: 14),
-    content: SizedBox(
-      width: 490,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final action in actions)
-              ListTile(
-                minVerticalPadding: 12,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-                leading: Icon(
-                  operationIcon(action.kind),
-                  size: 19,
-                  color: accent,
-                ),
-                title: Text(
-                  action.title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14,
-                  ),
-                ),
-                subtitle: Text(
-                  [
-                    if (action.switches) 'Switch to ${action.checkout} first.',
-                    action.description,
-                  ].join(' '),
-                  style: const TextStyle(fontSize: 12, color: muted),
-                ),
-                onTap: () => Navigator.pop(context, action),
-              ),
-          ],
+  Offset position,
+) {
+  final source = actions.first.source;
+  final target = actions.first.target;
+
+  return showDesktopMenu<RevisionAction>(
+    context: context,
+    position: position,
+    width: 316,
+    header: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        MenuHeading(
+          caption: 'Source',
+          title: source.label,
+          icon: revisionIcon(source),
+          color: revisionColor(source),
         ),
-      ),
+        MenuHeading(
+          caption: 'Target',
+          title: target.label,
+          icon: revisionIcon(target),
+          color: revisionColor(target),
+        ),
+      ],
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
+    commands: [
+      for (final action in actions)
+        MenuCommand(
+          label: dropLabel(action),
+          icon: operationIcon(action.kind),
+          value: action,
+          help: [
+            action.title,
+            if (action.switches) 'Switch to ${action.checkout} first.',
+            action.description,
+          ].join('\n'),
+          dividerBefore:
+              action.kind == RevisionOperation.compare && actions.length > 1,
+        ),
     ],
-  ),
-);
+  );
+}
 
 class Comparison extends StatefulWidget {
   const Comparison({super.key, required this.action, required this.onView});

@@ -163,3 +163,56 @@ Future<T?> showDesktopMenu<T extends Object>({
 
   return selected?.value;
 }
+
+typedef ItemMenu<T> = void Function(T item, Offset position);
+
+class MenuAction extends MenuCommand<VoidCallback> {
+  const MenuAction(
+    String label,
+    IconData icon,
+    VoidCallback run, {
+    super.enabled,
+    super.shortcut,
+    super.help,
+    super.destructive,
+    super.dividerBefore,
+  }) : super(label: label, icon: icon, value: run);
+}
+
+Future<void> showActionMenu({
+  required BuildContext context,
+  required Offset position,
+  required List<MenuAction> actions,
+  Widget? header,
+  double width = 256,
+}) async {
+  final chosen = await showDesktopMenu<VoidCallback>(
+    context: context,
+    position: position,
+    commands: actions,
+    header: header,
+    width: width,
+  );
+
+  if (context.mounted) chosen?.call();
+}
+
+class MenuTrigger extends StatelessWidget {
+  const MenuTrigger({
+    super.key,
+    required this.tooltip,
+    required this.onOpen,
+    required this.icon,
+  });
+
+  final String tooltip;
+  final ValueChanged<Offset> onOpen;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: tooltip,
+    onPressed: () => onOpen(belowWidget(context)),
+    icon: Icon(icon, size: 15, color: muted),
+  );
+}

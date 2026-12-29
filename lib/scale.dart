@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:headless/ui_kit.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'preferences.dart';
 
@@ -64,25 +65,43 @@ class ScaleMenu extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final percent = ref.watch(scaleProvider);
 
-    return PopupMenuButton<int>(
-      tooltip: 'UI scale • Ctrl + wheel',
-      onSelected: ref.read(scaleProvider.notifier).set,
-      itemBuilder: (_) => [
-        PopupMenuItem(
-          value: percent + 10,
-          enabled: percent < ScaleController.max,
-          child: const Text('Zoom in     Ctrl+='),
+    final scale = ref.read(scaleProvider.notifier);
+
+    return Tooltip(
+      message: 'UI scale • Ctrl + wheel',
+      child: InkWell(
+        onTap: () => showActionMenu(
+          context: context,
+          position: belowWidget(context),
+          width: 208,
+          actions: [
+            MenuAction(
+              'Zoom in',
+              LucideIcons.zoomIn,
+              () => scale.step(1),
+              shortcut: 'Ctrl+=',
+              enabled: percent < ScaleController.max,
+            ),
+            MenuAction(
+              'Zoom out',
+              LucideIcons.zoomOut,
+              () => scale.step(-1),
+              shortcut: 'Ctrl+-',
+              enabled: percent > ScaleController.min,
+            ),
+            MenuAction(
+              'Reset to 100%',
+              LucideIcons.rotateCcw,
+              () => scale.set(100),
+              shortcut: 'Ctrl+0',
+              dividerBefore: true,
+            ),
+          ],
         ),
-        PopupMenuItem(
-          value: percent - 10,
-          enabled: percent > ScaleController.min,
-          child: const Text('Zoom out   Ctrl+-'),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Text('$percent%', style: mono.copyWith(color: muted)),
         ),
-        const PopupMenuItem(value: 100, child: Text('Reset          Ctrl+0')),
-      ],
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: Text('$percent%', style: mono.copyWith(color: muted)),
       ),
     );
   }
