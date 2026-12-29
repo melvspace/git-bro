@@ -7,6 +7,21 @@ import 'package:git_bro/preferences.dart';
 import 'package:git_bro/scale.dart';
 
 void main() {
+  test('startup dimensions use the same saved zoom as the viewport', () {
+    for (final (scale, size) in [
+      (null, const Size(1280, 720)),
+      (90, const Size(1152, 648)),
+      (125, const Size(1600, 900)),
+      (180, const Size(2304, 1296)),
+      (500, const Size(2304, 1296)),
+      (0, const Size(896, 504)),
+    ]) {
+      final preferences = Preferences.memory({'uiScale': scale});
+
+      expect(ScaleController.initialSize(preferences), size);
+    }
+  });
+
   testWidgets(
     'scale changes layout, captures Ctrl+wheel and survives restart',
     (tester) async {

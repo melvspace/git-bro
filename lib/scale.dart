@@ -12,12 +12,20 @@ class ScaleController extends Notifier<int> {
   static const min = 70;
   static const max = 180;
 
-  @override
-  int build() {
-    final saved = ref.watch(preferencesProvider).integer('uiScale') ?? 100;
+  static int preferred(Preferences preferences) =>
+      (preferences.integer('uiScale') ?? 100).clamp(min, max);
 
-    return saved.clamp(min, max);
+  static Size initialSize(Preferences preferences) {
+    final percent = preferred(preferences);
+
+    return Size(
+      (1280 * percent / 100).roundToDouble(),
+      (720 * percent / 100).roundToDouble(),
+    );
   }
+
+  @override
+  int build() => preferred(ref.watch(preferencesProvider));
 
   void set(int percent) {
     final next = percent.clamp(min, max);

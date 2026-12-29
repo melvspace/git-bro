@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:headless/ui_kit.dart';
 import 'package:path/path.dart' as p;
+import 'package:window_manager/window_manager.dart';
 
 import 'preferences.dart';
 import 'repository.dart';
@@ -18,6 +19,13 @@ import 'workspace.dart';
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   final preferences = await Preferences.load();
+
+  try {
+    await windowManager.ensureInitialized();
+    await windowManager.setSize(ScaleController.initialSize(preferences));
+  } on PlatformException catch (error) {
+    debugPrint('Could not set the initial window size: ${error.code}');
+  }
 
   runApp(
     ProviderScope(
