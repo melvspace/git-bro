@@ -1,8 +1,13 @@
 import { Patch, type Change, type Hunk } from '@git3/contracts'
-import { ArrowLeft, Columns2, Rows2, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import type { SelectedLineRange } from '@pierre/diffs'
+import { ArrowLeft, CheckSquare, Columns2, Copy, Rows2, WrapText, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePreferencesStore } from '../../state/preferences-store'
+import { notify } from '../../state/toast-store'
+import { copyText } from '../../utils/paths'
 import { DiffHunkHeader, DiffLine } from './DiffLineRow'
+import { mapRangeToPatchIndices } from './patch-selection'
+import { PierreDiffView } from './PierreDiffView'
 
 export function DiffPane({
   path,
@@ -19,14 +24,22 @@ export function DiffPane({
 }) {
   const containerRef = useRef<HTMLElement | null>(null)
   const patch = useMemo(() => new Patch(diff), [diff])
+
   const [selected, setSelected] = useState<Set<number>>(() => new Set())
+  const [selectedRange, setSelectedRange] = useState<SelectedLineRange | null>(null)
+  const [pickMode, setPickMode] = useState(false)
   const [split, setSplit] = useState<boolean>(
     () => usePreferencesStore.getState().getInt('splitDiff') === 1,
+  )
+  const [wrap, setWrap] = useState<boolean>(
+    () => usePreferencesStore.getState().getInt('wrapDiff') === 1,
   )
   const [paneWidth, setPaneWidth] = useState(800)
 
   useEffect(() => {
     setSelected(new Set())
+    setSelectedRange(null)
+    setPickMode(false)
   }, [path, diff])
 
   useEffect(() => {
@@ -57,19 +70,26 @@ export function DiffPane({
   const verb = change?.staged ? 'Unstage' : 'Stage'
   const sideBySide = split && paneWidth >= 600
 
+  const handleSelectRange = useCallback(
+    (range: SelectedLineRange | null) => {
+      setSelectedRange(range)
+      setSelected(mapRangeToPatchIndices(patch, range))
+    },
+    [patch],
+  )
+
   const toggleLine = (idx: number) => {
+    setSelectedRange(null)
     setSelected((prev) => {
       const next = new Set(prev)
-      if (next.has(idx)) {
-        next.delete(idx)
-      } else {
-        next.add(idx)
-      }
+      if (next.has(idx)) next.delete(idx)
+      else next.add(idx)
       return next
     })
   }
 
   const toggleHunk = (hunk: Hunk) => {
+    setSelectedRange(null)
     setSelected((prev) => {
       const next = new Set(prev)
       const allSelected = hunk.changes.every((idx) => next.has(idx))
@@ -85,6 +105,14 @@ export function DiffPane({
     setSplit((prev) => {
       const next = !prev
       usePreferencesStore.getState().save('splitDiff', next ? 1 : 0)
+      return next
+    })
+  }
+
+  const toggleWrap = () => {
+    setWrap((prev) => {
+      const next = !prev
+      usePreferencesStore.getState().save('wrapDiff', next ? 1 : 0)
       return next
     })
   }
@@ -106,10 +134,21 @@ export function DiffPane({
 
         <span
           title={path}
-          className="min-w-0 flex-1 truncate px-1 font-mono text-[12px] font-medium text-ink"
+          className="min-w-0 flex-1 truncate pl-1 font-mono text-[12px] font-medium text-ink"
         >
           {path}
         </span>
+
+        <button
+          type="button"
+          title="Copy file path"
+          onClick={() => {
+            void copyText(path).then(() => notify('Copied path'))
+          }}
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-ink cursor-pointer"
+        >
+          <Copy size={13} />
+        </button>
 
         {paneWidth > 520 && patch.hunks.size > 0 && (
           <span className="flex shrink-0 items-center gap-2 pr-1 font-mono text-[12px] tabular-nums">
@@ -118,9 +157,37 @@ export function DiffPane({
           </span>
         )}
 
+        {selectable && (
+          <button
+            type="button"
+            title={pickMode ? 'Return to syntax-highlighted diff' : 'Select individual hunks or lines'}
+            onClick={() => setPickMode((v) => !v)}
+            className={[
+              'inline-flex h-7 items-center gap-1.5 rounded px-2 text-[12px] font-medium cursor-pointer',
+              pickMode ? 'bg-raised text-accent' : 'text-ink hover:bg-hover',
+            ].join(' ')}
+          >
+            <CheckSquare size={14} />
+            <span>Select hunks</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          title={wrap ? 'Disable line wrap' : 'Wrap long lines'}
+          onClick={toggleWrap}
+          className={[
+            'inline-flex h-7 w-7 items-center justify-center rounded cursor-pointer',
+            wrap ? 'bg-raised text-accent' : 'text-muted hover:bg-hover hover:text-ink',
+          ].join(' ')}
+        >
+          <WrapText size={14} />
+        </button>
+
         {paneWidth >= 600 && (
           <button
             type="button"
+            title={sideBySide ? 'Switch to unified view' : 'Switch to side-by-side view'}
             onClick={toggleLayout}
             className="inline-flex h-7 items-center gap-1.5 rounded px-2 text-[12px] font-medium text-ink hover:bg-hover cursor-pointer"
           >
@@ -152,6 +219,18 @@ export function DiffPane({
           <div className="flex h-full items-center justify-center text-[13px] text-muted">
             No textual changes
           </div>
+        ) : !pickMode && !patch.truncated ? (
+          <PierreDiffView
+            diff={diff}
+            patch={patch}
+            sideBySide={sideBySide}
+            wrap={wrap}
+            selectable={selectable}
+            staged={change?.staged ?? false}
+            selectedRange={selectedRange}
+            onSelectRange={handleSelectRange}
+            onQuickStageLine={(idx) => onApply([idx])}
+          />
         ) : sideBySide ? (
           patch.split.map((row, i) => {
             const primaryIdx = row.left ?? row.right!
@@ -176,6 +255,7 @@ export function DiffPane({
                   selectable={selectable}
                   checked={row.left !== null && selected.has(row.left)}
                   side="left"
+                  wrap={wrap}
                   onToggle={toggleLine}
                 />
                 <div className="bg-edge" />
@@ -185,6 +265,7 @@ export function DiffPane({
                   selectable={selectable}
                   checked={row.right !== null && selected.has(row.right)}
                   side="right"
+                  wrap={wrap}
                   onToggle={toggleLine}
                 />
               </div>
@@ -213,6 +294,7 @@ export function DiffPane({
                 index={idx}
                 selectable={selectable}
                 checked={selected.has(idx)}
+                wrap={wrap}
                 onToggle={toggleLine}
               />
             )
@@ -228,7 +310,10 @@ export function DiffPane({
               {selected.size > 0 && (
                 <button
                   type="button"
-                  onClick={() => setSelected(new Set())}
+                  onClick={() => {
+                    setSelected(new Set())
+                    setSelectedRange(null)
+                  }}
                   className="h-8 rounded-md px-3 text-[13px] font-medium text-ink hover:bg-hover cursor-pointer"
                 >
                   Clear
