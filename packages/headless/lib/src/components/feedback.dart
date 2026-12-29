@@ -7,9 +7,10 @@ Future<String?> prompt(
   String title, {
   String? field,
   String? description,
+  String initialValue = '',
   String confirm = 'Continue',
 }) {
-  var value = '';
+  var value = initialValue;
 
   return showDialog<String>(
     context: context,
@@ -35,11 +36,12 @@ Future<String?> prompt(
               if (field != null && description != null)
                 const SizedBox(height: 12),
               if (field != null)
-                TextField(
+                TextFormField(
+                  initialValue: initialValue,
                   autofocus: true,
                   decoration: InputDecoration(labelText: field),
                   onChanged: (s) => value = s,
-                  onSubmitted: (_) => submit(),
+                  onFieldSubmitted: (_) => submit(),
                 ),
             ],
           ),

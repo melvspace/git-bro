@@ -121,6 +121,7 @@ class History extends StatefulWidget {
     required this.onMenu,
     required this.search,
     required this.onRefMenu,
+    required this.onBranch,
     required this.onDrop,
   });
 
@@ -130,6 +131,7 @@ class History extends StatefulWidget {
   final ItemMenu<Commit> onMenu;
   final FocusNode search;
   final ItemMenu<String> onRefMenu;
+  final ValueChanged<String> onBranch;
   final RevisionDrop onDrop;
 
   @override
@@ -309,7 +311,11 @@ class HistoryState extends State<History> {
     scroll.jumpTo(math.min(index * 36.0, scroll.position.maxScrollExtent));
   }
 
-  Widget badge(String ref, double maxWidth) {
+  Widget badge({
+    required String ref,
+    required Commit commit,
+    required double maxWidth,
+  }) {
     final point = Revision.ref(widget.repo, ref);
     final color = revisionColor(point);
     final icon = revisionIcon(point);
@@ -321,6 +327,8 @@ class HistoryState extends State<History> {
         revision: point,
         onDrop: widget.onDrop,
         child: InkWell(
+          onTap: () => widget.onSelect(commit),
+          onDoubleTap: point.tag ? null : () => widget.onBranch(ref),
           onSecondaryTapUp: (event) =>
               widget.onRefMenu(ref, event.globalPosition),
           child: LabelChip(
@@ -448,8 +456,12 @@ class HistoryState extends State<History> {
                           if (refs.isNotEmpty && box.maxWidth > 300) ...[
                             for (final ref in refs.take(count))
                               badge(
-                                ref,
-                                math.min(166, box.maxWidth * 0.31 / count),
+                                ref: ref,
+                                commit: commit,
+                                maxWidth: math.min(
+                                  166,
+                                  box.maxWidth * 0.31 / count,
+                                ),
                               ),
                             if (refs.length > count)
                               Tooltip(

@@ -16,6 +16,7 @@ class GitMenus {
     required this.named,
     required this.push,
     required this.history,
+    required this.activateBranch,
     required this.view,
   });
 
@@ -25,7 +26,7 @@ class GitMenus {
   final ValueChanged<RevisionAction> runAction;
   final void Function(String, String) named;
   final ValueChanged<Revision> push;
-  final ValueChanged<String> history;
+  final ValueChanged<String> history, activateBranch;
   final void Function(String, Future<String>) view;
 
   Revision? get current {
@@ -82,6 +83,8 @@ class GitMenus {
   void reference(String ref, Offset position) {
     final point = Revision.ref(repo, ref);
     final name = point.label;
+    final tracked = point.remote ? repo.trackingBranches(ref) : [ref];
+    final owner = tracked.length == 1 ? repo.checkoutFor(tracked.single) : null;
 
     showActionMenu(
       context: context,
@@ -93,25 +96,26 @@ class GitMenus {
         color: revisionColor(point),
       ),
       actions: [
-        if (!point.current)
-          if (point.local)
-            MenuAction(
-              'Switch to branch',
-              LucideIcons.arrowRightLeft,
-              () => execute(['switch', '--', name]),
-            )
-          else if (point.remote)
-            MenuAction(
-              'Track remote branch',
-              LucideIcons.cloudDownload,
-              () => execute(['switch', '--track', ref]),
-            )
-          else
-            MenuAction(
-              'Check out detached',
-              LucideIcons.gitCommitHorizontal,
-              () => execute(['switch', '--detach', ref]),
-            ),
+        if (!point.tag && !point.current && owner?.path != repo.root)
+          MenuAction(
+            owner != null
+                ? 'Open worktree'
+                : tracked.isEmpty
+                ? 'Track remote branch…'
+                : tracked.length > 1
+                ? 'Choose tracking branch…'
+                : 'Switch to branch',
+            owner != null
+                ? LucideIcons.folderGit2
+                : LucideIcons.arrowRightLeft,
+            () => activateBranch(ref),
+          ),
+        if (point.tag)
+          MenuAction(
+            'Check out detached',
+            LucideIcons.gitCommitHorizontal,
+            () => execute(['switch', '--detach', ref]),
+          ),
         MenuAction('Show history', LucideIcons.history, () => history(ref)),
         MenuAction('Copy name', LucideIcons.copy, () => copy(name)),
         ...integrations(point),
@@ -141,7 +145,7 @@ class GitMenus {
             }
           }),
         ],
-        if (point.local && !point.current)
+        if (point.local && !point.current && owner == null)
           MenuAction(
             'Delete merged branch…',
             LucideIcons.trash2,

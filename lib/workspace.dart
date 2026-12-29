@@ -20,9 +20,17 @@ import 'refs.dart';
 import 'repository.dart';
 import 'revision_drag.dart';
 import 'revisions.dart';
+import 'worktree.dart';
 
 class Workspace extends ConsumerStatefulWidget {
-  const Workspace({super.key, required this.path, required this.active});
+  const Workspace({
+    super.key,
+    required this.path,
+    required this.active,
+    this.onOpenWorktree,
+  });
+
+  final Future<void> Function(Worktree)? onOpenWorktree;
 
   final String path;
   final bool active;
@@ -147,6 +155,108 @@ class _WorkspaceState extends ConsumerState<Workspace> {
     ]);
   }
 
+  Future<void> navigateWorktree(Worktree tree) async {
+    if (tree.path == widget.path) {
+      pick(null);
+
+      return;
+    }
+
+    if (tree.prunable || !await Directory(tree.path).exists()) {
+      if (mounted) notice(context, 'Worktree is unavailable at ${tree.path}');
+
+      return;
+    }
+
+    if (mounted) await widget.onOpenWorktree?.call(tree);
+  }
+
+  Future<void> activateBranch(Repository repo, String ref) async {
+    if (busy) return;
+
+    var localRef = ref;
+
+    if (ref.startsWith('refs/remotes/')) {
+      final tracked = repo.trackingBranches(ref);
+
+      if (tracked.isEmpty) {
+        final remote = repo.remotes
+            .where((name) => ref.startsWith('refs/remotes/$name/'))
+            .firstOrNull;
+
+        if (remote == null) {
+          notice(context, 'This remote is no longer configured.');
+
+          return;
+        }
+
+        final suggested = ref.substring('refs/remotes/$remote/'.length);
+        final name = await prompt(
+          context,
+          'Track $remote/$suggested',
+          field: 'Local branch name',
+          initialValue: suggested,
+          confirm: 'Create and switch',
+        );
+
+        if (name != null && mounted) {
+          await execute(['switch', '--track', '-c', name, ref]);
+        }
+
+        return;
+      }
+
+      if (tracked.length == 1) {
+        localRef = tracked.first;
+      } else {
+        final chosen = await showDialog<String>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Choose a tracking branch'),
+            scrollable: true,
+            content: SizedBox(
+              width: 360,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final branch in tracked)
+                    item(
+                      title: branch.substring('refs/heads/'.length),
+                      icon: LucideIcons.gitBranch,
+                      onTap: () => Navigator.pop(context, branch),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+
+        if (chosen == null || !mounted) return;
+
+        localRef = chosen;
+      }
+    }
+
+    await perform(() async {
+      final owner = await git.switchOrLocate(localRef);
+
+      if (!mounted) return;
+
+      if (owner != null) {
+        await navigateWorktree(owner);
+
+        return;
+      }
+
+      pick(null);
+      amend = false;
+      notice(
+        context,
+        'Switched to ${localRef.substring('refs/heads/'.length)}',
+      );
+    });
+  }
+
   Future<void> push(Revision source, [String? remote]) async {
     final plan = await showDialog<BranchPush>(
       context: context,
@@ -184,6 +294,26 @@ class _WorkspaceState extends ConsumerState<Workspace> {
       );
 
       return;
+    }
+
+    if (action.switches) {
+      final owner = action.source.repo.checkoutFor(
+        'refs/heads/${action.checkout}',
+      );
+
+      if (owner != null) {
+        final open = await prompt(
+          context,
+          'Open the ${owner.label} worktree?',
+          description:
+              'This branch is checked out at ${owner.path}. Open it to review and run the operation there.',
+          confirm: 'Open worktree',
+        );
+
+        if (open != null && mounted) await navigateWorktree(owner);
+
+        return;
+      }
     }
 
     final confirmed = await prompt(
@@ -225,6 +355,8 @@ class _WorkspaceState extends ConsumerState<Workspace> {
     onChanges: () => pick(null),
     onDrop: drop,
     onPublish: push,
+    onWorktree: navigateWorktree,
+    onBranch: (ref) => activateBranch(repo, ref),
     changesSelected: selected == null,
     onMenu: menus.reference,
     onRef: (ref) => history.currentState?.reveal(ref),
@@ -604,6 +736,7 @@ class _WorkspaceState extends ConsumerState<Workspace> {
       named: named,
       push: push,
       history: (ref) => history.currentState?.showRef(ref),
+      activateBranch: (ref) => activateBranch(repo, ref),
       view: view,
     );
 
@@ -655,6 +788,7 @@ class _WorkspaceState extends ConsumerState<Workspace> {
                     onSelect: pick,
                     onDrop: drop,
                     onRefMenu: menus.reference,
+                    onBranch: (ref) => activateBranch(repo, ref),
                     search: search,
                     onMenu: menus.commit,
                   ),

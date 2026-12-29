@@ -16,6 +16,7 @@ import 'repository_drop.dart';
 import 'scale.dart';
 import 'tabs.dart';
 import 'workspace.dart';
+import 'worktree.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -164,6 +165,16 @@ class _DesktopState extends ConsumerState<Desktop> {
     }
   }
 
+  Future<void> openWorktree(Worktree tree) async {
+    if (session.paths.contains(tree.path)) {
+      select(tree.path);
+
+      return;
+    }
+
+    await open(tree.path);
+  }
+
   Future<void> clone() async {
     final remote = await prompt(
       context,
@@ -189,6 +200,26 @@ class _DesktopState extends ConsumerState<Desktop> {
   Widget build(BuildContext context) {
     final path = widget.path;
     final tabs = session.paths;
+    final labels = <String, String>{};
+
+    for (final tab in visited) {
+      final label = ref.watch(
+        repositoryProvider((tab, 500)).select((state) {
+          final repo = state.value;
+
+          if (repo == null || repo.worktrees.length < 2) return null;
+
+          final checkout = repo.worktrees
+              .where((tree) => tree.path == repo.root)
+              .firstOrNull;
+
+          return checkout == repo.worktrees.first ? null : checkout?.label;
+        }),
+      );
+
+      if (label != null) labels[tab] = label;
+    }
+
     final modifier = Platform.isMacOS;
 
     return CallbackShortcuts(
@@ -243,6 +274,7 @@ class _DesktopState extends ConsumerState<Desktop> {
                       Expanded(
                         child: RepositoryTabs(
                           paths: List.of(tabs),
+                          labels: labels,
                           active: path,
                           onSelect: select,
                           onClose: close,
@@ -281,7 +313,11 @@ class _DesktopState extends ConsumerState<Desktop> {
                             enabled: path == tab,
                             child: ExcludeFocus(
                               excluding: path != tab,
-                              child: Workspace(path: tab, active: path == tab),
+                              child: Workspace(
+                                path: tab,
+                                active: path == tab,
+                                onOpenWorktree: openWorktree,
+                              ),
                             ),
                           ),
                         ),

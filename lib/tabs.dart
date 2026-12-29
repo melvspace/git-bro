@@ -65,6 +65,7 @@ class RepositoryTabs extends StatefulWidget {
   const RepositoryTabs({
     super.key,
     required this.paths,
+    this.labels = const {},
     required this.active,
     required this.onSelect,
     required this.onClose,
@@ -72,6 +73,7 @@ class RepositoryTabs extends StatefulWidget {
   });
 
   final List<String> paths;
+  final Map<String, String> labels;
   final String? active;
   final ValueChanged<String> onSelect;
   final ValueChanged<String> onClose;
@@ -182,6 +184,7 @@ class _RepositoryTabsState extends State<RepositoryTabs> {
       itemBuilder: (_, index) {
         final tab = widget.paths[index];
         final selected = tab == widget.active;
+        final label = widget.labels[tab];
 
         return Material(
           key: ValueKey(tab),
@@ -209,14 +212,16 @@ class _RepositoryTabsState extends State<RepositoryTabs> {
                           child: Row(
                             children: [
                               Icon(
-                                LucideIcons.folder,
+                                label == null
+                                    ? LucideIcons.folder
+                                    : LucideIcons.folderGit2,
                                 size: 15,
                                 color: selected ? accent : muted,
                               ),
                               const SizedBox(width: 7),
                               Expanded(
                                 child: Text(
-                                  p.basename(tab),
+                                  label ?? p.basename(tab),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(

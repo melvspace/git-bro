@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -47,6 +49,71 @@ void main() {
     expect(remotes.last.folder, isTrue);
     expect(rows.any((node) => node.name == 'feature'), isTrue);
   });
+
+  testWidgets(
+    'single-click reveals a ref, double-click activates it, and worktrees open directly',
+    (tester) async {
+      final repo = await tester.runAsync(() async {
+        final git = await fixture();
+        final folder = await Directory.systemTemp.createTemp('trees ');
+        addTearDown(() => folder.delete(recursive: true));
+        await git.run([
+          'worktree',
+          'add',
+          '-b',
+          'topic',
+          '${folder.path}/linked copy',
+        ]);
+        await git.run(['tag', 'release']);
+
+        return Repository.open(git.root);
+      });
+      final revealed = <String>[];
+      final activated = <String>[];
+      final opened = <String>[];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: ReferencePanel(
+                repo: repo!,
+                onChanges: () {},
+                onDrop: (_, _, _) {},
+                onRef: revealed.add,
+                onBranch: activated.add,
+                onWorktree: (tree) => opened.add(tree.path),
+                onMenu: (_, _) {},
+                onStash: (_, _) {},
+                changesSelected: true,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final topic = find.text('topic');
+      expect(topic, findsNWidgets(2));
+      await tester.tap(topic.first);
+      expect(opened.single, repo.checkoutFor('refs/heads/topic')!.path);
+
+      await tester.tap(topic.last);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(revealed, ['refs/heads/topic']);
+      expect(activated, isEmpty);
+
+      await tester.tap(topic.last);
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.tap(topic.last);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(activated, ['refs/heads/topic']);
+      expect(revealed, hasLength(1));
+
+      await tester.tap(find.text('release'));
+      expect(revealed.last, 'refs/tags/release');
+      expect(activated, hasLength(1));
+    },
+  );
 
   testWidgets(
     'reveals current branch, filters closed folders and remembers expansion',

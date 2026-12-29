@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:headless/ui_kit.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -7,8 +8,10 @@ import 'preferences.dart';
 import 'repository.dart';
 import 'revision_drag.dart';
 import 'revisions.dart';
+import 'worktree.dart';
 
 enum RefGroup {
+  worktree('worktrees', 'Worktrees', LucideIcons.folderGit2),
   local('refs/heads', 'Local branches', LucideIcons.gitBranch),
   remote('refs/remotes', 'Remotes', LucideIcons.cloud),
   tag('refs/tags', 'Tags', LucideIcons.tag),
@@ -21,7 +24,9 @@ enum RefGroup {
 }
 
 class RefNode {
-  RefNode(this.group, this.path, this.name, this.depth);
+  RefNode(this.group, this.path, this.name, this.depth, {this.worktree});
+
+  final Worktree? worktree;
 
   final RefGroup group;
   final String path, name;
@@ -41,8 +46,29 @@ class RefTree {
     Map<String, String> stashes, {
     String filter = '',
     List<String> remotes = const [],
+    List<Worktree> worktrees = const [],
   }) {
     final query = filter.toLowerCase();
+    final checkouts = roots[RefGroup.worktree.prefix]!;
+
+    if (worktrees.length > 1) {
+      for (final tree in worktrees) {
+        if (!'${tree.label} ${tree.path}'.toLowerCase().contains(query)) {
+          continue;
+        }
+
+        checkouts.count++;
+        checkouts.leaves.add(
+          RefNode(
+            RefGroup.worktree,
+            tree.path,
+            tree.label,
+            1,
+            worktree: tree,
+          ),
+        );
+      }
+    }
 
     final remoteRoot = roots[RefGroup.remote.prefix]!;
 
@@ -125,6 +151,8 @@ class RefTree {
     }
 
     for (final section in roots.values) {
+      if (section.group == RefGroup.worktree && section.count == 0) continue;
+
       if (!searching || section.count > 0) visit(section);
     }
 
@@ -143,6 +171,8 @@ class ReferencePanel extends ConsumerStatefulWidget {
     required this.changesSelected,
     required this.onDrop,
     this.onPublish,
+    this.onBranch,
+    this.onWorktree,
   });
 
   final Repository repo;
@@ -151,6 +181,8 @@ class ReferencePanel extends ConsumerStatefulWidget {
   final ItemMenu<String> onMenu, onStash;
   final bool changesSelected;
   final RevisionDrop onDrop;
+  final ValueChanged<String>? onBranch;
+  final ValueChanged<Worktree>? onWorktree;
   final void Function(Revision, String)? onPublish;
 
   @override
@@ -179,6 +211,8 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
       expandCurrent();
     } else {
       expanded.addAll(saved.skip(1));
+
+      if (saved.first == 'v1') expanded.add(RefGroup.worktree.prefix);
     }
 
     rebuildTree();
@@ -217,6 +251,7 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
       widget.repo.stashes,
       filter: search.text.trim(),
       remotes: widget.repo.remotes,
+      worktrees: widget.repo.worktrees,
     );
     rows = tree.visible(expanded, searching: filtering);
   }
@@ -233,16 +268,31 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
 
       rows = tree.visible(expanded);
     });
-    preferences.save(preferenceKey, ['v1', ...expanded]);
+    preferences.save(preferenceKey, ['v2', ...expanded]);
   }
 
   Widget nodeRow(BuildContext context, int index) {
     final node = rows[index];
+
+    if (node.worktree case final tree?) {
+      return _WorktreeRow(
+        tree: tree,
+        current: tree.path == widget.repo.root,
+        onOpen: () => widget.onWorktree?.call(tree),
+      );
+    }
+
     final active = node.path == current;
     final open = filtering || expanded.contains(node.path);
     final folder = node.folder;
     final stash = node.group == RefGroup.stash && !folder;
     final indent = (node.depth * 13.0).clamp(0.0, 76.0);
+    final branch =
+        !folder &&
+        (node.group == RefGroup.local || node.group == RefGroup.remote);
+    final occupied = !active && branch
+        ? widget.repo.checkoutFor(node.path)
+        : null;
     final remote = node.remoteRoot;
     final tone = active
         ? green
@@ -270,6 +320,9 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
       color: active ? green.withValues(alpha: 0.08) : panel,
       child: InkWell(
         onTap: stash ? null : activate,
+        onDoubleTap: branch && widget.onBranch != null
+            ? () => widget.onBranch!(node.path)
+            : null,
         onTapUp: stash ? (event) => menu(event.globalPosition) : null,
         onSecondaryTapUp: folder ? null : (event) => menu(event.globalPosition),
         child: Padding(
@@ -301,6 +354,16 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
                   ),
                 ),
               ),
+              if (occupied != null)
+                IconButton(
+                  tooltip: 'Open worktree\n${occupied.path}',
+                  onPressed: () => widget.onWorktree?.call(occupied),
+                  icon: const Icon(
+                    LucideIcons.folderGit2,
+                    size: 14,
+                    color: blue,
+                  ),
+                ),
               if (folder)
                 Padding(
                   padding: const EdgeInsets.only(right: 6),
@@ -391,12 +454,94 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
               ? const Center(child: Text('No matching refs'))
               : ListView.builder(
                   controller: scroll,
-                  itemExtent: 30,
+                  itemExtentBuilder: (i, _) => i < rows.length
+                      ? (rows[i].worktree == null ? 30 : 44)
+                      : null,
                   itemBuilder: nodeRow,
                   itemCount: rows.length,
                 ),
         ),
       ],
+    ),
+  );
+}
+
+class _WorktreeRow extends StatelessWidget {
+  const _WorktreeRow({
+    required this.tree,
+    required this.current,
+    required this.onOpen,
+  });
+
+  final Worktree tree;
+  final bool current;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: current ? raised : panel,
+    child: InkWell(
+      onTap: onOpen,
+      onSecondaryTapUp: (event) => showActionMenu(
+        context: context,
+        position: event.globalPosition,
+        header: MenuHeading(title: tree.label, icon: LucideIcons.folderGit2),
+        actions: [
+          if (!current)
+            MenuAction('Open worktree', LucideIcons.folderOpen, onOpen),
+          MenuAction(
+            'Copy worktree path',
+            LucideIcons.copy,
+            () => Clipboard.setData(ClipboardData(text: tree.path)),
+          ),
+        ],
+      ),
+      child: Tooltip(
+        message: tree.path,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 20, right: 12),
+          child: Row(
+            children: [
+              Icon(
+                tree.prunable
+                    ? LucideIcons.triangleAlert
+                    : tree.locked
+                    ? LucideIcons.lock
+                    : LucideIcons.folderGit2,
+                size: 15,
+                color: current
+                    ? green
+                    : tree.prunable
+                    ? accent
+                    : muted,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tree.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: bodyStyle.copyWith(color: current ? green : ink),
+                    ),
+                    Text(
+                      tree.path,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: captionStyle.copyWith(fontSize: 10),
+                    ),
+                  ],
+                ),
+              ),
+              if (current)
+                const Icon(LucideIcons.check, size: 13, color: green),
+            ],
+          ),
+        ),
+      ),
     ),
   );
 }
