@@ -156,13 +156,6 @@ export function RefNodeRow({
 
   const row = (
     <div
-      onClick={(e) => {
-        if (stash) openItemMenu({ x: e.clientX, y: e.clientY })
-        else activate()
-      }}
-      onDoubleClick={() => {
-        if (branch) onBranch(node.path)
-      }}
       onContextMenu={(e) => {
         if (folder) return
         e.preventDefault()
@@ -170,7 +163,7 @@ export function RefNodeRow({
       }}
       style={{ paddingLeft: indentPx }}
       className={[
-        'group relative mx-1.5 flex h-[27px] items-center rounded-[5px] pr-1 cursor-pointer transition-colors',
+        'group relative mx-1.5 flex h-[27px] items-center rounded-[5px] pr-1 transition-colors',
         active
           ? 'bg-green/10 text-green'
           : 'text-ink/90 hover:bg-hover/55',
@@ -179,35 +172,54 @@ export function RefNodeRow({
     >
       {guideLines}
 
-      {folder ? (
-        <span className="mr-1 inline-flex w-3.5 shrink-0 items-center justify-center text-muted/80">
-          {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-        </span>
-      ) : (
-        <span className="mr-1 w-1.5 shrink-0" />
-      )}
-
-      <Icon size={13.5} className="mr-1.5 shrink-0" style={{ color: tone }} />
-
-      <span
-        title={stash ? node.name : node.path}
-        className={[
-          'min-w-0 flex-1 truncate text-[12.5px]',
-          active ? 'font-semibold text-green' : folder ? 'font-medium text-ink/85' : 'text-ink/90',
-        ].join(' ')}
+      <button
+        type="button"
+        aria-expanded={folder ? open : undefined}
+        onClick={(e) => {
+          if (stash) {
+            const hasPointer = e.clientX !== 0 || e.clientY !== 0
+            if (hasPointer) {
+              openItemMenu({ x: e.clientX, y: e.clientY })
+            } else {
+              const rect = e.currentTarget.getBoundingClientRect()
+              openItemMenu({ x: rect.left + 12, y: rect.bottom + 2 })
+            }
+          } else {
+            activate()
+          }
+        }}
+        onDoubleClick={() => {
+          if (branch) onBranch(node.path)
+        }}
+        className="flex h-full min-w-0 flex-1 items-center rounded-[4px] text-left outline-none focus-visible:ring-1 focus-visible:ring-accent cursor-pointer"
       >
-        {node.name}
-      </span>
+        {folder ? (
+          <span className="mr-1 inline-flex w-3.5 shrink-0 items-center justify-center text-muted/80">
+            {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+          </span>
+        ) : (
+          <span className="mr-1 w-1.5 shrink-0" />
+        )}
+
+        <Icon size={13.5} className="mr-1.5 shrink-0" style={{ color: tone }} />
+
+        <span
+          title={stash ? node.name : node.path}
+          className={[
+            'min-w-0 flex-1 truncate text-[12.5px]',
+            active ? 'font-semibold text-green' : folder ? 'font-medium text-ink/85' : 'text-ink/90',
+          ].join(' ')}
+        >
+          {node.name}
+        </span>
+      </button>
 
       {occupied && (
         <button
           type="button"
           title={`Open worktree\n${occupied.path}`}
-          onClick={(e) => {
-            e.stopPropagation()
-            onWorktree(occupied)
-          }}
-          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-blue hover:bg-hover cursor-pointer"
+          onClick={() => onWorktree(occupied)}
+          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-blue outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-accent cursor-pointer"
         >
           <FolderGit2 size={13} />
         </button>
@@ -222,11 +234,10 @@ export function RefNodeRow({
           type="button"
           title="Ref actions"
           onClick={(e) => {
-            e.stopPropagation()
             const rect = e.currentTarget.getBoundingClientRect()
             openItemMenu({ x: rect.left, y: rect.bottom + 2 })
           }}
-          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted opacity-0 transition-opacity hover:bg-hover hover:text-ink group-hover:opacity-100 focus:opacity-100 cursor-pointer"
+          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted opacity-0 outline-none transition-opacity hover:bg-hover hover:text-ink group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-accent cursor-pointer"
         >
           <Ellipsis size={13} />
         </button>

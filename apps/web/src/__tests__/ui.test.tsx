@@ -57,7 +57,9 @@ describe('GIT3 UI components', () => {
     )
 
     expect(screen.getByText('GIT3')).toBeTruthy()
-    fireEvent.click(screen.getByText('alpha'))
+    const recentBtn = screen.getByRole('button', { name: /alpha/ })
+    expect(recentBtn.tagName).toBe('BUTTON')
+    fireEvent.click(recentBtn)
     expect(onOpenRecent).toHaveBeenCalledWith('/code/alpha')
   })
 
@@ -100,6 +102,7 @@ describe('GIT3 UI components', () => {
     // Wide pane (>= 600px) shows Side by side toggle and inline Stage hunk directly inside @pierre/diffs
     expect(screen.getByText('Side by side')).toBeTruthy()
     expect(screen.getByText('Stage file')).toBeTruthy()
+    expect(screen.getByText(/or stage a hunk inline/)).toBeTruthy()
 
     // Inline hunk action button rendered inside @pierre/diffs stages the hunk directly
     fireEvent.click(screen.getByText('Stage hunk'))
@@ -107,6 +110,21 @@ describe('GIT3 UI components', () => {
 
     fireEvent.click(screen.getByText('Graph'))
     expect(onClose).toHaveBeenCalledTimes(1)
+
+    // Staged file uses matching unstage footer helper copy and custom back label
+    cleanup()
+    render(
+      <DiffPane
+        path="demo.ts"
+        diff={diff}
+        change={{ path: 'demo.ts', status: 'M', staged: true }}
+        backLabel="Changes"
+        onClose={vi.fn()}
+        onApply={vi.fn()}
+      />,
+    )
+    expect(screen.getByText(/or unstage a hunk inline/)).toBeTruthy()
+    expect(screen.getByText('Changes')).toBeTruthy()
 
     // Narrow pane (< 600px) hides Side by side toggle even if window is wide
     cleanup()
@@ -233,6 +251,7 @@ describe('GIT3 UI components', () => {
     } as unknown as RepositorySnapshot
 
     const onToggleDetails = vi.fn()
+    const onShowGraph = vi.fn()
     const onShowChanges = vi.fn()
 
     const { rerender } = render(
@@ -241,6 +260,8 @@ describe('GIT3 UI components', () => {
         width={620}
         refsOpen={false}
         changesSelected={true}
+        detailsKind="changes"
+        centerOpen={false}
         showDetails={true}
         onToggleRefs={vi.fn()}
         onFetch={vi.fn()}
@@ -249,6 +270,7 @@ describe('GIT3 UI components', () => {
         onNewBranch={vi.fn()}
         onNewTag={vi.fn()}
         onStash={vi.fn()}
+        onShowGraph={onShowGraph}
         onShowChanges={onShowChanges}
         onRefresh={vi.fn()}
         onToggleDetails={onToggleDetails}
@@ -262,7 +284,7 @@ describe('GIT3 UI components', () => {
     expect(changesBtn.textContent).toContain('3')
 
     fireEvent.click(graphBtn)
-    expect(onToggleDetails).toHaveBeenCalledTimes(1)
+    expect(onShowGraph).toHaveBeenCalledTimes(1)
 
     rerender(
       <WorkspaceToolbar
@@ -270,6 +292,8 @@ describe('GIT3 UI components', () => {
         width={620}
         refsOpen={false}
         changesSelected={true}
+        detailsKind="changes"
+        centerOpen={false}
         showDetails={false}
         onToggleRefs={vi.fn()}
         onFetch={vi.fn()}
@@ -278,6 +302,7 @@ describe('GIT3 UI components', () => {
         onNewBranch={vi.fn()}
         onNewTag={vi.fn()}
         onStash={vi.fn()}
+        onShowGraph={onShowGraph}
         onShowChanges={onShowChanges}
         onRefresh={vi.fn()}
         onToggleDetails={onToggleDetails}
@@ -286,6 +311,38 @@ describe('GIT3 UI components', () => {
 
     expect(screen.getByTitle('Show graph').getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByTitle('Changes (3)').getAttribute('aria-pressed')).toBe('false')
+
+    // When a diff is open in narrow mode from a branch comparison, Graph is not falsely active
+    // and Show comparison restores the comparison list without resetting rightMode.
+    rerender(
+      <WorkspaceToolbar
+        repo={repo}
+        width={620}
+        refsOpen={false}
+        changesSelected={false}
+        detailsKind="compare"
+        centerOpen={true}
+        showDetails={false}
+        onToggleRefs={vi.fn()}
+        onFetch={vi.fn()}
+        onPull={vi.fn()}
+        onPush={vi.fn()}
+        onNewBranch={vi.fn()}
+        onNewTag={vi.fn()}
+        onStash={vi.fn()}
+        onShowGraph={onShowGraph}
+        onShowChanges={onShowChanges}
+        onRefresh={vi.fn()}
+        onToggleDetails={onToggleDetails}
+      />,
+    )
+
+    expect(screen.getByTitle('Show graph').getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByTitle('Changes (3)').getAttribute('aria-pressed')).toBe('false')
+    const compareBtn = screen.getByTitle('Show comparison')
+    expect(compareBtn.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(compareBtn)
+    expect(onToggleDetails).toHaveBeenCalledTimes(1)
   })
 
   it('dismisses compact Refs overlay drawer on Escape in WorkspacePanels', () => {

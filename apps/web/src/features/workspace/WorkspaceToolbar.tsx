@@ -22,6 +22,8 @@ export function WorkspaceToolbar({
   width,
   refsOpen,
   changesSelected,
+  detailsKind,
+  centerOpen,
   showDetails,
   onToggleRefs,
   onFetch,
@@ -30,6 +32,7 @@ export function WorkspaceToolbar({
   onNewBranch,
   onNewTag,
   onStash,
+  onShowGraph,
   onShowChanges,
   onRefresh,
   onToggleDetails,
@@ -38,6 +41,8 @@ export function WorkspaceToolbar({
   width: number
   refsOpen: boolean
   changesSelected: boolean
+  detailsKind: 'changes' | 'commit' | 'compare'
+  centerOpen: boolean
   showDetails: boolean
   onToggleRefs: () => void
   onFetch: () => void
@@ -46,6 +51,7 @@ export function WorkspaceToolbar({
   onNewBranch: () => void
   onNewTag: () => void
   onStash: () => void
+  onShowGraph: () => void
   onShowChanges: () => void
   onRefresh: () => void
   onToggleDetails: () => void
@@ -193,13 +199,11 @@ export function WorkspaceToolbar({
             <button
               type="button"
               title="Show graph"
-              aria-pressed={!showDetails}
-              onClick={() => {
-                if (showDetails) onToggleDetails()
-              }}
+              aria-pressed={!showDetails && !centerOpen}
+              onClick={onShowGraph}
               className={[
                 'inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-hover cursor-pointer',
-                !showDetails ? 'bg-raised text-ink' : 'text-muted hover:text-ink',
+                !showDetails && !centerOpen ? 'bg-raised text-ink' : 'text-muted hover:text-ink',
               ].join(' ')}
             >
               <GitGraph size={17} />
@@ -211,6 +215,21 @@ export function WorkspaceToolbar({
               alert: repo.tree.hasConflicts,
               showWideBadge: true,
             })}
+
+            {detailsKind !== 'changes' && (
+              <button
+                type="button"
+                title={detailsKind === 'compare' ? 'Show comparison' : 'Show commit details'}
+                aria-pressed={showDetails}
+                onClick={onToggleDetails}
+                className={[
+                  'inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-hover cursor-pointer',
+                  showDetails ? 'bg-raised text-ink' : 'text-muted hover:text-ink',
+                ].join(' ')}
+              >
+                <PanelRight size={17} />
+              </button>
+            )}
           </>
         ) : (
           <>

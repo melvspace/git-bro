@@ -61,24 +61,26 @@ export function HomeView({
             {recent.map((repoPath) => (
               <div
                 key={repoPath}
-                onClick={() => onOpenRecent(repoPath)}
-                className="group flex items-center gap-3 rounded-md px-3 py-2 hover:bg-raised cursor-pointer"
+                className="group flex items-center gap-1 rounded-md pr-1.5 hover:bg-raised"
               >
-                <Folder size={17} className="shrink-0 text-muted" />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px] font-medium text-ink">
-                    {basename(repoPath)}
-                  </div>
-                  <div className="truncate text-[12px] text-muted">{repoPath}</div>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenRecent(repoPath)}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-md px-3 py-2 text-left outline-none focus-visible:ring-1 focus-visible:ring-accent cursor-pointer"
+                >
+                  <Folder size={17} className="shrink-0 text-muted" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-medium text-ink">
+                      {basename(repoPath)}
+                    </span>
+                    <span className="block truncate text-[12px] text-muted">{repoPath}</span>
+                  </span>
+                </button>
                 <button
                   type="button"
                   title="Remove from recents"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onRemoveRecent(repoPath)
-                  }}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted opacity-70 hover:bg-hover hover:text-ink hover:opacity-100 cursor-pointer"
+                  onClick={() => onRemoveRecent(repoPath)}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted opacity-70 outline-none hover:bg-hover hover:text-ink hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-accent cursor-pointer"
                 >
                   <X size={15} />
                 </button>

@@ -203,7 +203,6 @@ export function ChangePane({
                 onDragEnd={() => {
                   useDragStore.getState().clear()
                 }}
-                onClick={(e) => handleRowClick(index, e)}
                 onContextMenu={(e) => {
                   e.preventDefault()
                   openFileContextMenu({
@@ -225,7 +224,7 @@ export function ChangePane({
                   })
                 }}
                 className={[
-                  'group flex h-[30px] items-center pr-1 cursor-pointer transition-colors',
+                  'group flex h-[30px] items-center pr-1 transition-colors',
                   isViewing
                     ? 'border-l-2 border-l-blue bg-blue/12'
                     : chosen
@@ -233,27 +232,30 @@ export function ChangePane({
                       : 'bg-panel hover:bg-hover/50',
                 ].join(' ')}
               >
-                <span
-                  title={meta.description}
-                  className="w-[32px] shrink-0 text-center font-mono text-[12px] font-bold"
-                  style={{ color: meta.color }}
+                <button
+                  type="button"
+                  onClick={(e) => handleRowClick(index, e)}
+                  className="flex h-full min-w-0 flex-1 items-center text-left outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent cursor-pointer"
                 >
-                  {file.status}
-                </span>
+                  <span
+                    title={meta.description}
+                    className="w-[32px] shrink-0 text-center font-mono text-[12px] font-bold"
+                    style={{ color: meta.color }}
+                  >
+                    {file.status}
+                  </span>
 
-                <div className="min-w-0 flex-1">
-                  <FileLabel path={file.path} />
-                </div>
+                  <span className="min-w-0 flex-1">
+                    <FileLabel path={file.path} />
+                  </span>
+                </button>
 
                 {isConflict ? (
                   <button
                     type="button"
                     title="Resolve conflict"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onView(file)
-                    }}
-                    className="inline-flex h-6 shrink-0 items-center gap-1 rounded px-2 text-[11px] font-medium text-accent hover:bg-accent/15 cursor-pointer"
+                    onClick={() => onView(file)}
+                    className="inline-flex h-6 shrink-0 items-center gap-1 rounded px-2 text-[11px] font-medium text-accent outline-none hover:bg-accent/15 focus-visible:ring-1 focus-visible:ring-accent cursor-pointer"
                   >
                     <GitMerge size={12} />
                     <span>Resolve</span>
@@ -262,11 +264,8 @@ export function ChangePane({
                   <button
                     type="button"
                     title={`${verb} file`}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onMove([file])
-                    }}
-                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-ink cursor-pointer"
+                    onClick={() => onMove([file])}
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted outline-none hover:bg-hover hover:text-ink focus-visible:ring-1 focus-visible:ring-accent cursor-pointer"
                   >
                     {staged ? <Minus size={15} /> : <Plus size={15} />}
                   </button>

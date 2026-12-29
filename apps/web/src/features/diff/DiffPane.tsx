@@ -12,12 +12,14 @@ export function DiffPane({
   path,
   diff,
   change,
+  backLabel = 'Graph',
   onClose,
   onApply,
 }: {
   path: string
   diff: string
   change?: Change
+  backLabel?: string
   onClose: () => void
   onApply: (selectedLines: number[]) => void
 }) {
@@ -96,12 +98,12 @@ export function DiffPane({
       <div className="flex h-9 shrink-0 items-center gap-1.5 bg-panel px-2">
         <button
           type="button"
-          title="Back to commit graph (Esc)"
+          title={`Back to ${backLabel.toLowerCase()} (Esc)`}
           onClick={onClose}
           className="inline-flex h-7 shrink-0 items-center gap-1 rounded px-2 text-[12px] font-medium text-muted hover:bg-hover hover:text-ink cursor-pointer"
         >
           <ArrowLeft size={14} />
-          <span>Graph</span>
+          <span>{backLabel}</span>
         </button>
 
         <div className="h-4 w-px shrink-0 bg-edge" />
@@ -211,7 +213,7 @@ export function DiffPane({
                 </button>
               ) : selectable ? (
                 <span className="text-[12px] text-muted">
-                  Click or drag line numbers to select lines, or stage a hunk inline
+                  Click or drag line numbers to select lines, or {verb.toLowerCase()} a hunk inline
                 </span>
               ) : null}
             </div>

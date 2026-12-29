@@ -37,10 +37,12 @@ function getContextWindow(fullText: string, block: ConflictBlock) {
 
 export function ConflictPane({
   session,
+  backLabel = 'Graph',
   onClose,
   onSave,
 }: {
   session: ConflictSession
+  backLabel?: string
   onClose: () => void
   onSave: (choices: Resolution[]) => void
 }) {
@@ -206,12 +208,12 @@ export function ConflictPane({
       <div className="flex h-9 shrink-0 items-center gap-1.5 bg-panel px-2">
         <button
           type="button"
-          title="Back to commit graph (Esc)"
+          title={`Back to ${backLabel.toLowerCase()} (Esc)`}
           onClick={onClose}
           className="inline-flex h-7 shrink-0 items-center gap-1 rounded px-2 text-[12px] font-medium text-muted hover:bg-hover hover:text-ink cursor-pointer"
         >
           <ArrowLeft size={14} />
-          <span>Graph</span>
+          <span>{backLabel}</span>
         </button>
 
         <div className="h-4 w-px shrink-0 bg-edge" />

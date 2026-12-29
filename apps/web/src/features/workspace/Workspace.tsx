@@ -192,7 +192,11 @@ export function Workspace({
         requestAnimationFrame(() => historyRef.current?.showRef(refName))
       },
       activateBranch: branchActions.activateBranch,
-      viewStash: (stash) => viewer.openDiff(stash, () => api.stashDiff(path, stash)),
+      viewStash: (stash) => {
+        setOverlay(false)
+        if (panelWidth < SINGLE_PANE_WIDTH) setShowDetails(false)
+        return viewer.openDiff(stash, () => api.stashDiff(path, stash))
+      },
     }),
     [branchActions, viewer, path, panelWidth],
   )
@@ -226,6 +230,7 @@ export function Workspace({
     else setShowRefs((v) => !v)
   }
 
+  const singlePane = panelWidth < SINGLE_PANE_WIDTH
   const selectedCommitId = rightMode.kind === 'commit' ? rightMode.commit.id : null
   const refsOpen = panelWidth < COMPACT_PANELS_WIDTH ? overlay : showRefs
   const activeDiffPath = viewer.centerView?.kind === 'diff' ? viewer.centerView.path : null
@@ -235,6 +240,24 @@ export function Workspace({
       : viewer.centerView?.kind === 'conflict'
         ? { path: viewer.centerView.change.path, staged: false }
         : null
+  const backLabel = singlePane
+    ? rightMode.kind === 'commit'
+      ? 'Commit'
+      : rightMode.kind === 'compare'
+        ? 'Compare'
+        : 'Changes'
+    : 'Graph'
+
+  const handleCloseCenterView = () => {
+    viewer.closeCenterView()
+    if (singlePane) setShowDetails(true)
+  }
+
+  const handleShowGraph = () => {
+    setOverlay(false)
+    viewer.closeCenterView()
+    setShowDetails(false)
+  }
 
   return (
     <div
@@ -248,6 +271,8 @@ export function Workspace({
         width={panelWidth}
         refsOpen={refsOpen}
         changesSelected={rightMode.kind === 'changes'}
+        detailsKind={rightMode.kind}
+        centerOpen={Boolean(viewer.centerView)}
         showDetails={showDetails}
         onToggleRefs={toggleRefs}
         onFetch={() => void branchActions.execute(['fetch', '--all'])}
@@ -256,6 +281,7 @@ export function Workspace({
         onNewBranch={() => void branchActions.named('branch')}
         onNewTag={() => void branchActions.named('tag')}
         onStash={() => void branchActions.stashChanges()}
+        onShowGraph={handleShowGraph}
         onShowChanges={() => pickCommit(null)}
         onRefresh={refresh}
         onToggleDetails={() => setShowDetails((v) => !v)}
@@ -278,7 +304,7 @@ export function Workspace({
         references={
           <ReferencePanel
             repo={repo}
-            changesSelected={rightMode.kind === 'changes'}
+            changesSelected={showDetails && rightMode.kind === 'changes'}
             onChanges={() => pickCommit(null)}
             onRef={(refName) => {
               setOverlay(false)
@@ -323,7 +349,8 @@ export function Workspace({
                 path={viewer.centerView.path}
                 diff={viewer.centerView.diff}
                 change={viewer.centerView.change}
-                onClose={viewer.closeCenterView}
+                backLabel={backLabel}
+                onClose={handleCloseCenterView}
                 onApply={(lines) => void viewer.applyDiffSelection(lines)}
               />
             )}
@@ -331,7 +358,8 @@ export function Workspace({
             {viewer.centerView?.kind === 'conflict' && (
               <ConflictPane
                 session={viewer.centerView.session}
-                onClose={viewer.closeCenterView}
+                backLabel={backLabel}
+                onClose={handleCloseCenterView}
                 onSave={(choices) => void viewer.saveConflictChoices(choices)}
               />
             )}
