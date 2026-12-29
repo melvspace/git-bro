@@ -138,13 +138,13 @@ export function ReferencePanel({
 
       <div className="h-px shrink-0 bg-edge" />
 
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-1">
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-1.5">
         {rows.length === 0 ? (
           <div className="flex h-full items-center justify-center p-4 text-[13px] text-muted">
             No matching refs
           </div>
         ) : (
-          rows.map((node) =>
+          rows.map((node, index) =>
             node.worktree ? (
               <WorktreeRow
                 key={`wt:${node.worktree.path}`}
@@ -157,6 +157,7 @@ export function ReferencePanel({
                 key={`${node.group}:${node.path}`}
                 repo={repo}
                 node={node}
+                firstSection={index === 0}
                 currentRef={currentRef}
                 expanded={expanded.has(node.path)}
                 filtering={filtering}

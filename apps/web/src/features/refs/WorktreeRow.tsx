@@ -3,7 +3,7 @@ import { AlertTriangle, Check, Copy, FolderGit2, FolderOpen, Lock } from 'lucide
 import { openContextMenu } from '../../state/menu-store'
 import { notify } from '../../state/toast-store'
 import { THEME_COLORS } from '../../utils/colors'
-import { copyText } from '../../utils/paths'
+import { basename, copyText } from '../../utils/paths'
 
 export function WorktreeRow({
   worktree,
@@ -46,7 +46,7 @@ export function WorktreeRow({
     <div
       role="button"
       tabIndex={0}
-      title={worktree.path}
+      title={`${worktree.label}\n${worktree.path}`}
       onClick={onOpen}
       onContextMenu={handleContextMenu}
       onKeyDown={(e) => {
@@ -56,20 +56,17 @@ export function WorktreeRow({
         }
       }}
       className={[
-        'flex h-[44px] items-center gap-2 pl-5 pr-3 cursor-pointer transition-colors',
-        current ? 'bg-raised' : 'bg-panel hover:bg-hover/60',
+        'mx-1.5 flex h-[28px] items-center gap-2 rounded-[5px] pl-3.5 pr-2 cursor-pointer transition-colors',
+        current
+          ? 'bg-green/10 text-green'
+          : 'text-ink/90 hover:bg-hover/55',
       ].join(' ')}
     >
-      <Icon size={15} className="shrink-0" style={{ color: iconColor }} />
-      <div className="min-w-0 flex-1">
-        <div
-          className="truncate text-[13px] leading-tight"
-          style={{ color: current ? THEME_COLORS.green : THEME_COLORS.ink }}
-        >
-          {worktree.label}
-        </div>
-        <div className="truncate text-[10px] text-muted">{worktree.path}</div>
-      </div>
+      <Icon size={13.5} className="shrink-0" style={{ color: iconColor }} />
+      <span className="min-w-0 truncate text-[12.5px] font-medium">{worktree.label}</span>
+      <span className="min-w-0 flex-1 truncate text-[11px] text-muted/75">
+        {basename(worktree.path)}
+      </span>
       {current && <Check size={13} className="shrink-0 text-green" />}
     </div>
   )
