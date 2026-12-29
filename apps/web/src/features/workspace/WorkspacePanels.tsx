@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { SplitHandle } from '../../components/ui/SplitHandle'
+import { useMenuStore } from '../../state/menu-store'
 import { usePreferencesStore } from '../../state/preferences-store'
 
 export const COMPACT_PANELS_WIDTH = 900
@@ -58,6 +59,18 @@ export function WorkspacePanels({
   const compact = width < COMPACT_PANELS_WIDTH
   const single = width < SINGLE_PANE_WIDTH
   const leftVisible = !compact && showRefs
+
+  useEffect(() => {
+    if (!compact || !overlay) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !useMenuStore.getState().menu) {
+        e.preventDefault()
+        onDismissOverlay()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [compact, overlay, onDismissOverlay])
 
   const minGraph = Math.min(380, Math.max(120, width - 301))
   const maxLeft = Math.max(180, Math.min(480, width - minGraph - (showDetails ? 302 : 1)))

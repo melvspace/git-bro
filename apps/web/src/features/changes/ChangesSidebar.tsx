@@ -60,9 +60,9 @@ export function ChangesSidebar({
             type="button"
             disabled={hasConflicts}
             onClick={onContinueOperation}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-ink hover:bg-hover disabled:opacity-40 cursor-pointer disabled:cursor-default"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-ink hover:bg-hover disabled:text-muted disabled:hover:bg-transparent cursor-pointer disabled:cursor-default"
           >
-            <Play size={15} className="text-green" />
+            <Play size={15} className={hasConflicts ? 'text-muted' : 'text-green'} />
             <span>Continue {repo.operation}</span>
           </button>
           <button
@@ -143,7 +143,7 @@ export function ChangesSidebar({
             disabled={!canCommit}
             title={commitDisabledReason}
             onClick={handleCommitClick}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-accent px-4 text-[13px] font-medium text-base hover:brightness-105 disabled:opacity-40 cursor-pointer disabled:cursor-default"
+            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-accent px-4 text-[13px] font-medium text-base hover:brightness-105 disabled:border disabled:border-border disabled:bg-raised disabled:text-muted disabled:hover:brightness-100 cursor-pointer disabled:cursor-default"
           >
             <Check size={16} />
             <span>Commit</span>

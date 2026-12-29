@@ -186,13 +186,15 @@ export function Workspace({
       named: branchActions.named,
       openPush: (source, remote) => branchActions.setPushDialog({ source, remote }),
       showRefHistory: (refName) => {
+        setOverlay(false)
+        if (panelWidth < SINGLE_PANE_WIDTH) setShowDetails(false)
         viewer.closeCenterView()
-        historyRef.current?.showRef(refName)
+        requestAnimationFrame(() => historyRef.current?.showRef(refName))
       },
       activateBranch: branchActions.activateBranch,
       viewStash: (stash) => viewer.openDiff(stash, () => api.stashDiff(path, stash)),
     }),
-    [branchActions, viewer, path],
+    [branchActions, viewer, path, panelWidth],
   )
 
   if (error && !repo) {
@@ -279,15 +281,26 @@ export function Workspace({
             changesSelected={rightMode.kind === 'changes'}
             onChanges={() => pickCommit(null)}
             onRef={(refName) => {
+              setOverlay(false)
+              if (panelWidth < SINGLE_PANE_WIDTH) setShowDetails(false)
               viewer.closeCenterView()
-              historyRef.current?.reveal(refName)
+              requestAnimationFrame(() => historyRef.current?.reveal(refName))
             }}
-            onBranch={(refName) => void branchActions.activateBranch(refName)}
-            onWorktree={(wt) => void branchActions.navigateWorktree(wt)}
+            onBranch={(refName) => {
+              setOverlay(false)
+              void branchActions.activateBranch(refName)
+            }}
+            onWorktree={(wt) => {
+              setOverlay(false)
+              void branchActions.navigateWorktree(wt)
+            }}
             onMenu={(refName, pos) => openReferenceMenu(repo, refName, pos, menuCallbacks)}
             onStash={(stash, pos) => openStashMenu(repo, stash, pos, menuCallbacks)}
             onDrop={branchActions.handleRevisionDrop}
-            onPublish={(source, remote) => branchActions.setPushDialog({ source, remote })}
+            onPublish={(source, remote) => {
+              setOverlay(false)
+              branchActions.setPushDialog({ source, remote })
+            }}
           />
         }
         graph={

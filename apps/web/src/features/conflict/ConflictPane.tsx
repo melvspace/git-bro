@@ -15,9 +15,10 @@ import {
   Pencil,
   X,
 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 const CONTEXT_LINES = 4
+const CONFLICT_SPLIT_MIN_WIDTH = 640
 
 function splitContentLines(text: string): string[] {
   if (text.length === 0) return []
@@ -44,11 +45,29 @@ export function ConflictPane({
   onSave: (choices: Resolution[]) => void
 }) {
   const { blocks } = session
+  const containerRef = useRef<HTMLElement | null>(null)
+  const [paneWidth, setPaneWidth] = useState(960)
   const [choices, setChoices] = useState<Array<Resolution | null>>(() =>
     Array.from({ length: blocks.length }, () => null),
   )
   const [index, setIndex] = useState(0)
   const [preview, setPreview] = useState(false)
+
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const update = () => {
+      if (el.clientWidth > 0) setPaneWidth(el.clientWidth)
+    }
+    update()
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.contentRect.width > 0) setPaneWidth(entry.contentRect.width)
+      }
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
 
   useEffect(() => {
     setChoices(Array.from({ length: session.blocks.length }, () => null))
@@ -180,8 +199,10 @@ export function ConflictPane({
     )
   }
 
+  const sideBySide = paneWidth >= CONFLICT_SPLIT_MIN_WIDTH
+
   return (
-    <section className="flex h-full min-w-0 flex-1 flex-col bg-base">
+    <section ref={containerRef} className="flex h-full min-w-0 flex-1 flex-col bg-base">
       <div className="flex h-9 shrink-0 items-center gap-1.5 bg-panel px-2">
         <button
           type="button"
@@ -276,9 +297,14 @@ export function ConflictPane({
             </button>
           </div>
 
-          <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+          <div className={['flex min-h-0 flex-1', sideBySide ? 'flex-row' : 'flex-col'].join(' ')}>
             {renderSide('current')}
-            <div className="h-px w-full shrink-0 bg-edge md:h-full md:w-px" />
+            <div
+              className={[
+                'shrink-0 bg-edge',
+                sideBySide ? 'h-full w-px' : 'h-px w-full',
+              ].join(' ')}
+            />
             {renderSide('incoming')}
           </div>
         </>
@@ -296,7 +322,7 @@ export function ConflictPane({
           onClick={() => {
             if (ready) onSave(choices as Resolution[])
           }}
-          className="h-8 rounded-md bg-accent px-4 text-[13px] font-medium text-base hover:brightness-105 disabled:opacity-40 cursor-pointer disabled:cursor-default"
+          className="h-8 rounded-md bg-accent px-4 text-[13px] font-medium text-base hover:brightness-105 disabled:border disabled:border-border disabled:bg-raised disabled:text-muted disabled:hover:brightness-100 cursor-pointer disabled:cursor-default"
         >
           Save and stage
         </button>

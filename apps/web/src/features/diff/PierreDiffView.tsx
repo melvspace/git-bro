@@ -19,6 +19,15 @@ const PIERRE_UNSAFE_CSS = `
   --diffs-addition-color-override: #3fb950;
   --diffs-deletion-color-override: #f85149;
 }
+[data-gutter-buffer="annotation"],
+[data-line-annotation] {
+  --diffs-annotation-bg: #1e2024;
+  --diffs-computed-decoration-bg: #1e2024;
+  background-color: #1e2024;
+  border-top: 1px solid rgba(52, 55, 62, 0.85);
+  border-bottom: 1px solid rgba(52, 55, 62, 0.85);
+  box-sizing: border-box;
+}
 `
 
 interface HunkAnnotationMeta {
@@ -200,7 +209,7 @@ export function PierreDiffView({
                         const { role, headerText, hunk } = annotation.metadata
                         if (role === 'split-left') {
                           return (
-                            <div className="flex h-7 items-center border-y border-edge/80 bg-panel/95 px-3 font-sans">
+                            <div className="flex h-7 items-center px-2.5 font-sans">
                               <span className="truncate font-mono text-[11px] text-muted">
                                 {headerText}
                               </span>
@@ -209,7 +218,7 @@ export function PierreDiffView({
                         }
                         if (role === 'split-right') {
                           return (
-                            <div className="flex h-7 items-center justify-end border-y border-edge/80 bg-panel/95 px-3 font-sans">
+                            <div className="flex h-7 items-center justify-end px-2.5 font-sans">
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -225,7 +234,7 @@ export function PierreDiffView({
                           )
                         }
                         return (
-                          <div className="flex h-7 items-center justify-between gap-2 border-y border-edge/80 bg-panel/95 px-3 font-sans">
+                          <div className="flex h-7 items-center justify-between gap-2 px-2.5 font-sans">
                             <span className="truncate font-mono text-[11px] text-muted">
                               {headerText}
                             </span>

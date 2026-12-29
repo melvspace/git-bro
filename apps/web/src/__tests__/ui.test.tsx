@@ -2,6 +2,7 @@ import {
   Patch,
   parseConflictDocument,
   type ConflictSession,
+  type RepositorySnapshot,
   type RevisionAction,
 } from '@git3/contracts'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -12,6 +13,8 @@ import { ComparisonPanel } from '../features/details/ComparisonPanel'
 import { DiffPane } from '../features/diff/DiffPane'
 import { findChangedIndexForLine, mapRangeToPatchIndices } from '../features/diff/patch-selection'
 import { HomeView } from '../features/shell/HomeView'
+import { WorkspacePanels } from '../features/workspace/WorkspacePanels'
+import { WorkspaceToolbar } from '../features/workspace/WorkspaceToolbar'
 
 let mockWidth = 800
 
@@ -196,5 +199,112 @@ describe('GIT3 UI components', () => {
     expect(onViewFile).toHaveBeenNthCalledWith(1, 'src/a.ts')
     expect(onViewFile).toHaveBeenNthCalledWith(2, 'src/b.ts')
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('tracks mutually exclusive active states and working-tree badge in narrow WorkspaceToolbar', () => {
+    const repo = {
+      root: '/repo',
+      name: 'repo',
+      branch: 'main',
+      head: 'aaaa',
+      currentRef: 'refs/heads/main',
+      upstream: 'origin/main',
+      upstreamGone: false,
+      ahead: 1,
+      behind: 0,
+      operation: null,
+      remotes: ['origin'],
+      refs: { 'refs/heads/main': 'aaaa' },
+      tags: {},
+      annotatedTags: [],
+      upstreams: {},
+      commits: [],
+      stashes: [],
+      worktrees: [],
+      tree: {
+        staged: [{ path: 'a.ts', status: 'M', staged: true }],
+        unstaged: [
+          { path: 'b.ts', status: 'M', staged: false },
+          { path: 'c.ts', status: 'U', staged: false },
+        ],
+        count: 3,
+        hasConflicts: true,
+      },
+    } as unknown as RepositorySnapshot
+
+    const onToggleDetails = vi.fn()
+    const onShowChanges = vi.fn()
+
+    const { rerender } = render(
+      <WorkspaceToolbar
+        repo={repo}
+        width={620}
+        refsOpen={false}
+        changesSelected={true}
+        showDetails={true}
+        onToggleRefs={vi.fn()}
+        onFetch={vi.fn()}
+        onPull={vi.fn()}
+        onPush={vi.fn()}
+        onNewBranch={vi.fn()}
+        onNewTag={vi.fn()}
+        onStash={vi.fn()}
+        onShowChanges={onShowChanges}
+        onRefresh={vi.fn()}
+        onToggleDetails={onToggleDetails}
+      />,
+    )
+
+    const graphBtn = screen.getByTitle('Show graph')
+    const changesBtn = screen.getByTitle('Changes (3)')
+    expect(graphBtn.getAttribute('aria-pressed')).toBe('false')
+    expect(changesBtn.getAttribute('aria-pressed')).toBe('true')
+    expect(changesBtn.textContent).toContain('3')
+
+    fireEvent.click(graphBtn)
+    expect(onToggleDetails).toHaveBeenCalledTimes(1)
+
+    rerender(
+      <WorkspaceToolbar
+        repo={repo}
+        width={620}
+        refsOpen={false}
+        changesSelected={true}
+        showDetails={false}
+        onToggleRefs={vi.fn()}
+        onFetch={vi.fn()}
+        onPull={vi.fn()}
+        onPush={vi.fn()}
+        onNewBranch={vi.fn()}
+        onNewTag={vi.fn()}
+        onStash={vi.fn()}
+        onShowChanges={onShowChanges}
+        onRefresh={vi.fn()}
+        onToggleDetails={onToggleDetails}
+      />,
+    )
+
+    expect(screen.getByTitle('Show graph').getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByTitle('Changes (3)').getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('dismisses compact Refs overlay drawer on Escape in WorkspacePanels', () => {
+    mockWidth = 820
+    const onDismissOverlay = vi.fn()
+    render(
+      <WorkspacePanels
+        references={<div>Refs Drawer</div>}
+        graph={<div>Graph Pane</div>}
+        details={<div>Details Pane</div>}
+        showRefs={true}
+        showDetails={true}
+        overlay={true}
+        onDismissOverlay={onDismissOverlay}
+      />,
+    )
+
+    expect(screen.getByText('Refs Drawer')).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onDismissOverlay).toHaveBeenCalledTimes(1)
   })
 })

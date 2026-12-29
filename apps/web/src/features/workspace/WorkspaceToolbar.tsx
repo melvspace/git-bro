@@ -57,17 +57,23 @@ export function WorkspaceToolbar({
     label: string,
     Icon: LucideIcon,
     onClick?: () => void,
-    options?: { badge?: number; active?: boolean },
+    options?: {
+      badge?: number
+      active?: boolean
+      alert?: boolean
+      showWideBadge?: boolean
+    },
   ) => {
     const disabled = !onClick
     const badge = options?.badge ?? 0
     const active = options?.active ?? false
+    const alert = options?.alert ?? false
 
     if (compact) {
       return (
         <button
           type="button"
-          title={label}
+          title={badge > 0 && options?.showWideBadge ? `${label} (${badge})` : label}
           aria-pressed={options?.active !== undefined ? active : undefined}
           disabled={disabled}
           onClick={onClick}
@@ -76,9 +82,14 @@ export function WorkspaceToolbar({
             active ? 'bg-raised text-ink' : 'text-muted hover:text-ink',
           ].join(' ')}
         >
-          <Icon size={16} />
+          <Icon size={16} className={alert ? 'text-accent' : active ? 'text-accent' : undefined} />
           {badge > 0 && (
-            <span className="font-mono text-[11px] font-semibold text-ink tabular-nums">
+            <span
+              className={[
+                'font-mono text-[11px] font-semibold tabular-nums',
+                alert ? 'text-accent' : 'text-ink',
+              ].join(' ')}
+            >
               {badge}
             </span>
           )}
@@ -97,8 +108,18 @@ export function WorkspaceToolbar({
           active ? 'bg-raised text-ink' : 'text-ink',
         ].join(' ')}
       >
-        <Icon size={16} className={active ? 'text-accent' : 'text-muted'} />
+        <Icon size={16} className={alert || active ? 'text-accent' : 'text-muted'} />
         <span>{label}</span>
+        {options?.showWideBadge && badge > 0 && (
+          <span
+            className={[
+              'rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold leading-none tabular-nums',
+              alert ? 'bg-accent/15 text-accent' : 'bg-base/70 text-muted',
+            ].join(' ')}
+          >
+            {badge}
+          </span>
+        )}
       </button>
     )
   }
@@ -156,10 +177,6 @@ export function WorkspaceToolbar({
       </div>
 
       <div className="flex shrink-0 items-center gap-0.5 pl-1">
-        {renderTool('Changes', FileDiff, onShowChanges, {
-          active: showDetails && changesSelected,
-        })}
-
         <button
           type="button"
           title="Refresh (F5)"
@@ -169,18 +186,55 @@ export function WorkspaceToolbar({
           <RefreshCw size={15} />
         </button>
 
-        <button
-          type="button"
-          title={single ? (showDetails ? 'Show graph' : 'Show details') : 'Toggle details'}
-          aria-pressed={showDetails}
-          onClick={onToggleDetails}
-          className={[
-            'inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-hover cursor-pointer',
-            showDetails ? 'bg-raised text-ink' : 'text-muted hover:text-ink',
-          ].join(' ')}
-        >
-          {single && showDetails ? <GitGraph size={17} /> : <PanelRight size={17} />}
-        </button>
+        <div className="mx-0.5 h-5 w-px shrink-0 bg-edge" />
+
+        {single ? (
+          <>
+            <button
+              type="button"
+              title="Show graph"
+              aria-pressed={!showDetails}
+              onClick={() => {
+                if (showDetails) onToggleDetails()
+              }}
+              className={[
+                'inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-hover cursor-pointer',
+                !showDetails ? 'bg-raised text-ink' : 'text-muted hover:text-ink',
+              ].join(' ')}
+            >
+              <GitGraph size={17} />
+            </button>
+
+            {renderTool('Changes', FileDiff, onShowChanges, {
+              active: showDetails && changesSelected,
+              badge: repo.tree.count,
+              alert: repo.tree.hasConflicts,
+              showWideBadge: true,
+            })}
+          </>
+        ) : (
+          <>
+            {renderTool('Changes', FileDiff, onShowChanges, {
+              active: showDetails && changesSelected,
+              badge: repo.tree.count,
+              alert: repo.tree.hasConflicts,
+              showWideBadge: true,
+            })}
+
+            <button
+              type="button"
+              title="Toggle details"
+              aria-pressed={showDetails}
+              onClick={onToggleDetails}
+              className={[
+                'inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-hover cursor-pointer',
+                showDetails ? 'bg-raised text-ink' : 'text-muted hover:text-ink',
+              ].join(' ')}
+            >
+              <PanelRight size={17} />
+            </button>
+          </>
+        )}
       </div>
     </div>
   )
