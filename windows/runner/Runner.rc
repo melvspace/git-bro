@@ -93,7 +93,7 @@ BEGIN
             VALUE "FileDescription", "Git Bro" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "git_bro" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 Git Bro. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 melvspace" "\0"
             VALUE "OriginalFilename", "git_bro.exe" "\0"
             VALUE "ProductName", "Git Bro" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
