@@ -31,7 +31,8 @@ void main() {
                 .overrideWith((_) async => repo),
           ],
           child: MaterialApp(
-            builder: (_, child) => ScaledDesktop(child: child!),
+            builder: (_, child) =>
+                ScaledDesktop(child: DragRegion(child: child!)),
             home: Scaffold(body: Workspace(path: repo.root, active: true)),
           ),
         ),
@@ -84,11 +85,19 @@ void main() {
         expect(outline, findsOneWidget);
         expect(tester.getRect(outline).width, closeTo(bounds.width, 1));
         expect(find.textContaining('Drag onto'), findsNothing);
+        expect(find.byType(DragLabel), findsNothing);
       }
 
+      final badge = tester.getCenter(graph('main'));
+      await hovering.moveTo(Offset(badge.dx, subject.dy - 20));
+      await tester.pump();
+      expect(find.byType(DragLabel), findsNothing);
       await hovering.moveTo(const Offset(1, 1));
+      await tester.pump();
+      expect(find.byType(DragLabel), findsOneWidget);
       await hovering.up();
       await tester.pumpAndSettle();
+      expect(find.byType(DragLabel), findsNothing);
 
       await drag(graph('feature/foo/bar'), sidebar('main'));
       expect(find.text('Merge into target…'), findsOneWidget);

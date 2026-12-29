@@ -395,21 +395,14 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
 
       if (!remote || widget.onPublish == null) return tile;
 
-      return DragTarget<Revision>(
+      return DropSurface<Revision>(
         key: ValueKey('publish:${node.name}'),
-        onWillAcceptWithDetails: (event) =>
-            event.data.repo == widget.repo &&
-            event.data.local &&
+        accepts: (source) =>
+            source.repo == widget.repo &&
+            source.local &&
             widget.repo.remotes.contains(node.name),
-        onAcceptWithDetails: (event) =>
-            widget.onPublish!(event.data, node.name),
-        builder: (_, candidates, _) => DecoratedBox(
-          position: DecorationPosition.foreground,
-          decoration: BoxDecoration(
-            border: candidates.isEmpty ? null : Border.all(color: accent),
-          ),
-          child: tile,
-        ),
+        onDrop: (event) => widget.onPublish!(event.data, node.name),
+        child: tile,
       );
     }
 

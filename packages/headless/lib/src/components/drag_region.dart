@@ -12,10 +12,21 @@ class DragRegion extends StatefulWidget {
 }
 
 class _DragRegionState extends State<DragRegion> {
+  final target = ValueNotifier<Object?>(null);
   bool dragging = false;
 
   void update(bool value) {
-    if (mounted && dragging != value) setState(() => dragging = value);
+    if (!mounted) return;
+
+    if (!value) target.value = null;
+
+    if (dragging != value) setState(() => dragging = value);
+  }
+
+  @override
+  void dispose() {
+    target.dispose();
+    super.dispose();
   }
 
   @override
@@ -50,7 +61,15 @@ class DragSource<T extends Object> extends StatelessWidget {
       onDraggableCanceled: (_, _) => region?.update(false),
       feedback: Transform.translate(
         offset: const Offset(12, 22),
-        child: feedback,
+        // The highlight replaces the floating label over a valid destination.
+        child: region == null
+            ? feedback
+            : ValueListenableBuilder<Object?>(
+                valueListenable: region.target,
+                child: feedback,
+                builder: (_, target, child) =>
+                    target == null ? child! : const SizedBox.shrink(),
+              ),
       ),
       childWhenDragging: Opacity(opacity: 0.4, child: child),
       child: child,
@@ -77,21 +96,29 @@ class DropSurface<T extends Object> extends StatefulWidget {
 class _DropSurfaceState<T extends Object> extends State<DropSurface<T>> {
   _DropSurfaceState<T>? nested;
   _DropSurfaceState<T>? parent;
+  _DragRegionState? region;
 
   void leave() {
     final outer = parent;
+    final target = region?.target;
+
+    if (target != null && target.value == this) target.value = null;
 
     if (outer != null && outer.mounted && outer.nested == this) {
       outer.setState(() => outer.nested = null);
     }
 
     parent = null;
+    region = null;
   }
 
   @override
   Widget build(BuildContext context) => DragTarget<T>(
     onWillAcceptWithDetails: (event) {
       if (!widget.accepts(event.data)) return false;
+
+      region = context.findAncestorStateOfType<_DragRegionState>();
+      region?.target.value = this;
 
       // A badge receives the drop, but its enclosing row owns the outline.
       final outer = context.findAncestorStateOfType<_DropSurfaceState<T>>();
