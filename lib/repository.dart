@@ -1,9 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
+
+import 'patch.dart';
 
 final repositoryProvider = FutureProvider.autoDispose
     .family<Repository, (String, int)>((ref, key) async {
@@ -45,10 +48,13 @@ class Git {
     List<String> args, {
     String? input,
     Set<int> allowed = const {0},
+    bool preview = false,
   }) async {
     final process = await _start(args);
     const decoder = Utf8Decoder(allowMalformed: true);
-    final output = process.stdout.transform(decoder).join();
+    final output = preview
+        ? _preview(process.stdout)
+        : process.stdout.transform(decoder).join();
     final errors = process.stderr.transform(decoder).join();
 
     if (input != null) process.stdin.add(utf8.encode(input));
@@ -65,11 +71,32 @@ class Git {
     return result;
   }
 
+  Future<String> _preview(Stream<List<int>> chunks) async {
+    const limit = 4 * 1024 * 1024;
+    final result = BytesBuilder(copy: false);
+    var size = 0;
+
+    await for (final chunk in chunks) {
+      size += chunk.length;
+
+      if (size <= limit) result.add(chunk);
+    }
+
+    if (size > limit) {
+      throw const GitError(
+        'This diff exceeds the 4 MiB preview limit. Review it in your editor.',
+      );
+    }
+
+    return utf8.decode(result.takeBytes(), allowMalformed: true);
+  }
+
   Future<String> diff(Change change) async {
     if (change.status == '?') {
       return run(
         ['diff', '--no-ext-diff', '--no-index', '--', '/dev/null', change.path],
         allowed: {0, 1},
+        preview: true,
       );
     }
 
@@ -85,7 +112,7 @@ class Git {
       if (change.staged) '--cached',
       '--',
       change.path,
-    ]);
+    ], preview: true);
   }
 
   Future<String> stage(Change change) => stageFiles([change]);
@@ -102,12 +129,28 @@ class Git {
     ], input: files.map((c) => '${c.path}\x00').join());
   }
 
-  Future<String> applyLines(String diff, Set<int> selected) => run([
-    'apply',
-    '--cached',
-    '--whitespace=nowarn',
-    '-',
-  ], input: selectedPatch(diff, selected));
+  Future<String> applyLines(
+    String original,
+    Set<int> selected, {
+    Change? change,
+  }) async {
+    if (change != null && await diff(change) != original) {
+      throw const GitError(
+        'The file or index changed. Reopen the diff and review your selection.',
+      );
+    }
+
+    final reverse = change?.staged ?? false;
+    final patch = Patch(original).selection(selected, reverse: reverse);
+
+    return run([
+      'apply',
+      '--cached',
+      if (reverse) '--reverse',
+      '--whitespace=nowarn',
+      '-',
+    ], input: patch);
+  }
 }
 
 typedef Change = ({String path, String status, bool staged});
@@ -354,54 +397,4 @@ class Repository extends Git {
       }
     }
   }
-}
-
-// Keep skipped deletions as context and omit skipped insertions. Recompute
-// destination offsets using only the changes included in the new patch.
-String selectedPatch(String diff, Set<int> selected) {
-  final lines = diff.split('\n')..removeLast();
-  final start = lines.indexWhere((s) => s.startsWith('@@ '));
-
-  if (start < 0 || !diff.endsWith('\n')) throw const GitError('No text hunk');
-
-  final patch = StringBuffer(lines.take(start).join('\n'))..writeln();
-  var delta = 0;
-  var i = start;
-
-  while (i < lines.length) {
-    final match = RegExp(r'^@@ -(\d+)(?:,(\d+))? ').firstMatch(lines[i++])!;
-    final oldStart = int.parse(match[1]!);
-    final oldCount = int.parse(match[2] ?? '1');
-    final body = StringBuffer();
-    var changed = false;
-    var count = oldCount;
-
-    while (i < lines.length && !lines[i].startsWith('@@ ')) {
-      final included = selected.contains(i);
-      final line = lines[i++];
-
-      if (line.startsWith('+') || line.startsWith('-')) {
-        if (!included) {
-          if (line.startsWith('-')) body.writeln(' ${line.substring(1)}');
-
-          continue;
-        }
-
-        changed = true;
-        count += line.startsWith('+') ? 1 : -1;
-      }
-
-      body.writeln(line);
-    }
-
-    if (!changed) continue;
-
-    final target =
-        oldStart + delta + (oldCount == 0 ? 1 : 0) - (count == 0 ? 1 : 0);
-    patch.writeln('@@ -$oldStart,$oldCount +$target,$count @@');
-    patch.write(body);
-    delta += count - oldCount;
-  }
-
-  return patch.toString();
 }
