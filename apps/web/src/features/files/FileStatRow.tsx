@@ -48,15 +48,18 @@ export function openFileContextMenu({
 
 export function FileStatRow({
   file,
+  active = false,
   onView,
 }: {
   file: FileStat
+  active?: boolean
   onView: () => void
 }) {
   return (
     <div
       role="button"
       tabIndex={0}
+      aria-current={active ? 'true' : undefined}
       onClick={onView}
       onContextMenu={(e) => {
         e.preventDefault()
@@ -68,7 +71,12 @@ export function FileStatRow({
           onView()
         }
       }}
-      className="flex h-[34px] items-center gap-2 bg-panel px-3 hover:bg-hover/50 cursor-pointer transition-colors"
+      className={[
+        'flex h-[34px] items-center gap-2 px-3 cursor-pointer transition-colors',
+        active
+          ? 'border-l-2 border-l-blue bg-blue/12 pl-[10px]'
+          : 'bg-panel hover:bg-hover/50',
+      ].join(' ')}
     >
       <FileText size={15} className="shrink-0 text-muted" />
       <div className="min-w-0 flex-1">

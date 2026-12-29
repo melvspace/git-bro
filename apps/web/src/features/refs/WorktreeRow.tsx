@@ -64,7 +64,7 @@ export function WorktreeRow({
     >
       <Icon size={13.5} className="shrink-0" style={{ color: iconColor }} />
       <span className="min-w-0 truncate text-[12.5px] font-medium">{worktree.label}</span>
-      <span className="min-w-0 flex-1 truncate text-[11px] text-muted/75">
+      <span className="min-w-0 flex-1 truncate text-[11px] text-muted">
         {basename(worktree.path)}
       </span>
       {current && <Check size={13} className="shrink-0 text-green" />}

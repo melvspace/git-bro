@@ -225,6 +225,14 @@ export function Workspace({
   }
 
   const selectedCommitId = rightMode.kind === 'commit' ? rightMode.commit.id : null
+  const refsOpen = panelWidth < COMPACT_PANELS_WIDTH ? overlay : showRefs
+  const activeDiffPath = viewer.centerView?.kind === 'diff' ? viewer.centerView.path : null
+  const activeWorkingChange =
+    viewer.centerView?.kind === 'diff' && viewer.centerView.change
+      ? { path: viewer.centerView.change.path, staged: viewer.centerView.change.staged }
+      : viewer.centerView?.kind === 'conflict'
+        ? { path: viewer.centerView.change.path, staged: false }
+        : null
 
   return (
     <div
@@ -236,6 +244,8 @@ export function Workspace({
       <WorkspaceToolbar
         repo={repo}
         width={panelWidth}
+        refsOpen={refsOpen}
+        changesSelected={rightMode.kind === 'changes'}
         showDetails={showDetails}
         onToggleRefs={toggleRefs}
         onFetch={() => void branchActions.execute(['fetch', '--all'])}
@@ -320,6 +330,7 @@ export function Workspace({
               key={rightMode.commit.id}
               repoRoot={repo.root}
               commit={rightMode.commit}
+              activePath={activeDiffPath}
               filterInputRef={fileFilterRef}
               onClose={() => pickCommit(null)}
               onViewFile={(filePath) => {
@@ -334,6 +345,7 @@ export function Workspace({
               key={`${rightMode.action.target.id}:${rightMode.action.source.id}`}
               repoRoot={repo.root}
               action={rightMode.action}
+              activePath={activeDiffPath}
               filterInputRef={fileFilterRef}
               onClose={() => pickCommit(null)}
               onViewFile={(filePath) => {
@@ -353,6 +365,7 @@ export function Workspace({
               repo={repo}
               message={commitMessage}
               amend={amend}
+              activeChange={activeWorkingChange}
               filterInputRef={fileFilterRef}
               onMessageChange={setCommitMessage}
               onAmendChange={setAmend}

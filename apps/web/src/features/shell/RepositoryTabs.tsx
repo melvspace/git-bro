@@ -1,4 +1,4 @@
-import { ArrowLeftToLine, ArrowRightToLine, Copy, Folder, FolderGit2, X } from 'lucide-react'
+import { ArrowLeftToLine, ArrowRightToLine, Copy, Folder, FolderGit2, Plus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { openContextMenu } from '../../state/menu-store'
 import { notify } from '../../state/toast-store'
@@ -14,6 +14,7 @@ export function RepositoryTabs({
   onSelect,
   onClose,
   onMove,
+  onNewTab,
 }: {
   paths: readonly string[]
   labels: Readonly<Record<string, string>>
@@ -21,6 +22,7 @@ export function RepositoryTabs({
   onSelect: (path: string) => void
   onClose: (path: string) => void
   onMove: (from: number, to: number) => void
+  onNewTab: () => void
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
@@ -169,6 +171,14 @@ export function RepositoryTabs({
           </div>
         )
       })}
+      <button
+        type="button"
+        title="New tab (Home)"
+        onClick={onNewTab}
+        className="mx-1 inline-flex h-7 w-7 shrink-0 self-center items-center justify-center rounded-md text-muted hover:bg-hover hover:text-ink cursor-pointer"
+      >
+        <Plus size={16} />
+      </button>
     </div>
   )
 }

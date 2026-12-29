@@ -1,5 +1,5 @@
 import type { Change, WorkingTree } from '@git3/contracts'
-import { Minus, Plus, X } from 'lucide-react'
+import { GitMerge, Minus, Plus, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { CountBadge } from '../../components/ui/CountBadge'
 import { THEME_COLORS } from '../../utils/colors'
@@ -31,6 +31,7 @@ export function ChangePane({
   tree,
   staged,
   files,
+  activePath,
   filtered,
   onView,
   onMove,
@@ -39,6 +40,7 @@ export function ChangePane({
   tree: WorkingTree
   staged: boolean
   files: readonly Change[]
+  activePath?: string | null
   filtered: boolean
   onView: (change: Change) => void
   onMove: (files: readonly Change[]) => void
@@ -178,9 +180,11 @@ export function ChangePane({
         ) : (
           files.map((file, index) => {
             const chosen = selectedPaths.has(file.path)
+            const isViewing = activePath === file.path
             const activeFiles = chosen ? selection : [file]
             const meta = statusMeta(file.status)
-            const canDrag = file.status !== 'U'
+            const isConflict = file.status === 'U'
+            const canDrag = !isConflict
 
             return (
               <div
@@ -207,7 +211,7 @@ export function ChangePane({
                     y: e.clientY,
                     path: file.path,
                     onView: () => onView(file),
-                    viewLabel: file.status === 'U' ? 'Resolve conflict…' : 'View changes',
+                    viewLabel: isConflict ? 'Resolve conflict…' : 'View changes',
                     moveAction: activeFiles.some((f) => f.status === 'U')
                       ? undefined
                       : {
@@ -222,12 +226,16 @@ export function ChangePane({
                 }}
                 className={[
                   'group flex h-[30px] items-center pr-1 cursor-pointer transition-colors',
-                  chosen ? 'bg-edge' : 'bg-panel hover:bg-hover/50',
+                  isViewing
+                    ? 'border-l-2 border-l-blue bg-blue/12'
+                    : chosen
+                      ? 'bg-edge'
+                      : 'bg-panel hover:bg-hover/50',
                 ].join(' ')}
               >
                 <span
                   title={meta.description}
-                  className="w-[34px] shrink-0 text-center font-mono text-[12px] font-bold"
+                  className="w-[32px] shrink-0 text-center font-mono text-[12px] font-bold"
                   style={{ color: meta.color }}
                 >
                   {file.status}
@@ -237,17 +245,32 @@ export function ChangePane({
                   <FileLabel path={file.path} />
                 </div>
 
-                <button
-                  type="button"
-                  title={file.status === 'U' ? 'Stage resolution' : `${verb} file`}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onMove([file])
-                  }}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-ink cursor-pointer"
-                >
-                  {staged ? <Minus size={15} /> : <Plus size={15} />}
-                </button>
+                {isConflict ? (
+                  <button
+                    type="button"
+                    title="Resolve conflict"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onView(file)
+                    }}
+                    className="inline-flex h-6 shrink-0 items-center gap-1 rounded px-2 text-[11px] font-medium text-accent hover:bg-accent/15 cursor-pointer"
+                  >
+                    <GitMerge size={12} />
+                    <span>Resolve</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    title={`${verb} file`}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onMove([file])
+                    }}
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-ink cursor-pointer"
+                  >
+                    {staged ? <Minus size={15} /> : <Plus size={15} />}
+                  </button>
+                )}
               </div>
             )
           })

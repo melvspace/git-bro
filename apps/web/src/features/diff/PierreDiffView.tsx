@@ -24,6 +24,7 @@ const PIERRE_UNSAFE_CSS = `
 interface HunkAnnotationMeta {
   readonly hunk: Hunk
   readonly headerText: string
+  readonly role: 'full' | 'split-left' | 'split-right'
 }
 
 function countFileChanges(file: FileDiffMetadata): { added: number; removed: number } {
@@ -36,18 +37,42 @@ function countFileChanges(file: FileDiffMetadata): { added: number; removed: num
   return { added, removed }
 }
 
-function buildHunkAnnotations(patch: Patch): DiffLineAnnotation<HunkAnnotationMeta>[] {
+function buildHunkAnnotations(
+  patch: Patch,
+  sideBySide: boolean,
+): DiffLineAnnotation<HunkAnnotationMeta>[] {
   const list: DiffLineAnnotation<HunkAnnotationMeta>[] = []
   let idx = 0
   for (const hunk of patch.hunks.values()) {
     if (hunk.changes.length === 0) continue
     const headerText = patch.lines[hunk.header] ?? ''
-    if (idx === 0) {
-      list.push({ side: 'additions', lineNumber: 0, metadata: { hunk, headerText } })
+    if (sideBySide) {
+      const leftLine = idx === 0 ? 0 : Math.max(0, hunk.before)
+      const rightLine = idx === 0 ? 0 : Math.max(0, hunk.after)
+      list.push({
+        side: 'deletions',
+        lineNumber: leftLine,
+        metadata: { hunk, headerText, role: 'split-left' },
+      })
+      list.push({
+        side: 'additions',
+        lineNumber: rightLine,
+        metadata: { hunk, headerText, role: 'split-right' },
+      })
+    } else if (idx === 0) {
+      list.push({ side: 'additions', lineNumber: 0, metadata: { hunk, headerText, role: 'full' } })
     } else if (hunk.after > 0) {
-      list.push({ side: 'additions', lineNumber: hunk.after, metadata: { hunk, headerText } })
+      list.push({
+        side: 'additions',
+        lineNumber: hunk.after,
+        metadata: { hunk, headerText, role: 'full' },
+      })
     } else {
-      list.push({ side: 'deletions', lineNumber: hunk.before, metadata: { hunk, headerText } })
+      list.push({
+        side: 'deletions',
+        lineNumber: hunk.before,
+        metadata: { hunk, headerText, role: 'full' },
+      })
     }
     idx++
   }
@@ -87,8 +112,8 @@ export function PierreDiffView({
   }, [diff])
 
   const hunkAnnotations = useMemo(
-    () => (selectable && files.length === 1 ? buildHunkAnnotations(patch) : undefined),
-    [selectable, files.length, patch],
+    () => (selectable && files.length === 1 ? buildHunkAnnotations(patch, sideBySide) : undefined),
+    [selectable, files.length, patch, sideBySide],
   )
 
   const options = useMemo(
@@ -171,24 +196,53 @@ export function PierreDiffView({
                 disableWorkerPool={true}
                 renderAnnotation={
                   selectable && !isMultiFile
-                    ? (annotation) => (
-                        <div className="flex items-center justify-between gap-2 border-y border-edge/80 bg-panel/95 px-3 py-1 font-sans">
-                          <span className="truncate font-mono text-[11px] text-muted">
-                            {annotation.metadata.headerText}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              onStageIndices(annotation.metadata.hunk.changes)
-                            }}
-                            className="inline-flex h-6 shrink-0 items-center gap-1 rounded bg-raised px-2 text-[11px] font-medium text-ink hover:bg-hover cursor-pointer"
-                          >
-                            {staged ? <Minus size={12} /> : <Plus size={12} />}
-                            <span>{verb} hunk</span>
-                          </button>
-                        </div>
-                      )
+                    ? (annotation) => {
+                        const { role, headerText, hunk } = annotation.metadata
+                        if (role === 'split-left') {
+                          return (
+                            <div className="flex h-7 items-center border-y border-edge/80 bg-panel/95 px-3 font-sans">
+                              <span className="truncate font-mono text-[11px] text-muted">
+                                {headerText}
+                              </span>
+                            </div>
+                          )
+                        }
+                        if (role === 'split-right') {
+                          return (
+                            <div className="flex h-7 items-center justify-end border-y border-edge/80 bg-panel/95 px-3 font-sans">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  onStageIndices(hunk.changes)
+                                }}
+                                className="inline-flex h-5 shrink-0 items-center gap-1 rounded bg-raised px-2 text-[11px] font-medium text-ink hover:bg-hover cursor-pointer"
+                              >
+                                {staged ? <Minus size={11} /> : <Plus size={11} />}
+                                <span>{verb} hunk</span>
+                              </button>
+                            </div>
+                          )
+                        }
+                        return (
+                          <div className="flex h-7 items-center justify-between gap-2 border-y border-edge/80 bg-panel/95 px-3 font-sans">
+                            <span className="truncate font-mono text-[11px] text-muted">
+                              {headerText}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                onStageIndices(hunk.changes)
+                              }}
+                              className="inline-flex h-5 shrink-0 items-center gap-1 rounded bg-raised px-2 text-[11px] font-medium text-ink hover:bg-hover cursor-pointer"
+                            >
+                              {staged ? <Minus size={11} /> : <Plus size={11} />}
+                              <span>{verb} hunk</span>
+                            </button>
+                          </div>
+                        )
+                      }
                     : undefined
                 }
                 renderGutterUtility={

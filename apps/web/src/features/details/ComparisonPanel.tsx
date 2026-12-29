@@ -8,12 +8,14 @@ import { FileStatRow } from '../files/FileStatRow'
 export function ComparisonPanel({
   repoRoot,
   action,
+  activePath,
   filterInputRef,
   onClose,
   onViewFile,
 }: {
   repoRoot: string
   action: RevisionAction
+  activePath?: string | null
   filterInputRef?: RefObject<HTMLInputElement | null>
   onClose: () => void
   onViewFile: (filePath: string) => void
@@ -48,7 +50,7 @@ export function ComparisonPanel({
   }, [files, filter])
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-panel">
+    <div className="flex h-full w-full min-w-0 flex-1 min-h-0 flex-col bg-panel">
       <div className="shrink-0 px-3.5 pb-2.5 pt-2">
         <div className="flex items-center gap-2">
           <GitCompareArrows size={16} className="shrink-0 text-blue" />
@@ -110,6 +112,7 @@ export function ComparisonPanel({
                 <FileStatRow
                   key={file.path}
                   file={file}
+                  active={activePath === file.path}
                   onView={() => onViewFile(file.path)}
                 />
               ))

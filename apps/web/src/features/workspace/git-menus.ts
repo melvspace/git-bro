@@ -170,7 +170,8 @@ export function openReferenceMenu(
 
   if (point.local && !point.current && !owner) {
     actions.push({
-      label: 'Delete merged branch…',
+      label: 'Delete branch…',
+      help: 'Delete branch if fully merged (git branch -d)',
       icon: Trash2,
       destructive: true,
       dividerBefore: true,

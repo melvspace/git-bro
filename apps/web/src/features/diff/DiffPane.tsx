@@ -29,9 +29,10 @@ export function DiffPane({
   const [split, setSplit] = useState<boolean>(
     () => usePreferencesStore.getState().getInt('splitDiff') === 1,
   )
-  const [wrap, setWrap] = useState<boolean>(
-    () => usePreferencesStore.getState().getInt('wrapDiff') === 1,
-  )
+  const [wrapPref, setWrapPref] = useState<boolean | null>(() => {
+    const saved = usePreferencesStore.getState().getInt('wrapDiff')
+    return saved === null ? null : saved === 1
+  })
   const [paneWidth, setPaneWidth] = useState(800)
 
   useEffect(() => {
@@ -66,6 +67,7 @@ export function DiffPane({
   const selectable = change?.status === 'M' && patch.selectable
   const verb = change?.staged ? 'Unstage' : 'Stage'
   const sideBySide = split && paneWidth >= 600
+  const wrap = wrapPref ?? (sideBySide && paneWidth < 1100)
 
   const handleSelectRange = useCallback(
     (range: SelectedLineRange | null) => {
@@ -84,11 +86,9 @@ export function DiffPane({
   }
 
   const toggleWrap = () => {
-    setWrap((prev) => {
-      const next = !prev
-      usePreferencesStore.getState().save('wrapDiff', next ? 1 : 0)
-      return next
-    })
+    const next = !wrap
+    setWrapPref(next)
+    usePreferencesStore.getState().save('wrapDiff', next ? 1 : 0)
   }
 
   return (

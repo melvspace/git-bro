@@ -1,4 +1,4 @@
-import { Download, FolderOpen, Plus } from 'lucide-react'
+import { Download, FolderOpen } from 'lucide-react'
 import { AppMark } from '../../components/ui/AppMark'
 import { RepositoryTabs } from './RepositoryTabs'
 import { ScaleMenu } from './ScaleMenu'
@@ -49,38 +49,32 @@ export function TopBar({
           onSelect={onSelect}
           onClose={onClose}
           onMove={onMove}
+          onNewTab={onHome}
         />
 
-        <div className="flex shrink-0 items-center gap-0.5 px-1.5">
-          <button
-            type="button"
-            title="New tab"
-            onClick={onHome}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-ink cursor-pointer"
-          >
-            <Plus size={17} />
-          </button>
+        <div className="h-5 w-px shrink-0 bg-edge" />
 
+        <div className="flex shrink-0 items-center gap-0.5 px-1.5">
           <ScaleMenu isMac={isMac} />
 
-          <div className="hidden items-center gap-0.5 min-[650px]:flex">
-            <button
-              type="button"
-              onClick={onOpen}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-ink hover:bg-hover cursor-pointer"
-            >
-              <FolderOpen size={16} className="text-muted" />
-              <span>Open</span>
-            </button>
-            <button
-              type="button"
-              onClick={onClone}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-ink hover:bg-hover cursor-pointer"
-            >
-              <Download size={16} className="text-muted" />
-              <span>Clone</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            title="Open repository"
+            onClick={onOpen}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-ink hover:bg-hover min-[650px]:px-2.5 cursor-pointer"
+          >
+            <FolderOpen size={16} className="text-muted" />
+            <span className="hidden min-[650px]:inline">Open</span>
+          </button>
+          <button
+            type="button"
+            title="Clone repository"
+            onClick={onClone}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-ink hover:bg-hover min-[650px]:px-2.5 cursor-pointer"
+          >
+            <Download size={16} className="text-muted" />
+            <span className="hidden min-[650px]:inline">Clone</span>
+          </button>
         </div>
       </div>
 

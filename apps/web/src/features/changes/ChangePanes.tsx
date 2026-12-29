@@ -9,12 +9,14 @@ import { ChangePane } from './ChangePane'
 export function ChangePanes({
   repoRoot,
   tree,
+  activeChange,
   filterInputRef,
   onView,
   onMove,
 }: {
   repoRoot: string
   tree: WorkingTree
+  activeChange?: { readonly path: string; readonly staged: boolean } | null
   filterInputRef?: RefObject<HTMLInputElement | null>
   onView: (change: Change) => void
   onMove: (files: readonly Change[]) => void
@@ -106,6 +108,7 @@ export function ChangePanes({
             tree={tree}
             staged={false}
             files={unstaged}
+            activePath={activeChange && !activeChange.staged ? activeChange.path : null}
             filtered={filter.length > 0}
             onView={onView}
             onMove={onMove}
@@ -118,6 +121,7 @@ export function ChangePanes({
             tree={tree}
             staged={true}
             files={staged}
+            activePath={activeChange && activeChange.staged ? activeChange.path : null}
             filtered={filter.length > 0}
             onView={onView}
             onMove={onMove}
