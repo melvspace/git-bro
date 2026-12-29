@@ -314,23 +314,20 @@ class HistoryState extends State<History> {
     final color = revisionColor(point);
     final icon = revisionIcon(point);
 
-    return RevisionHandle(
+    return Padding(
       key: ValueKey(ref),
-      revision: point,
-      onDrop: widget.onDrop,
-      child: Tooltip(
-        message: '${point.label} • Drag onto another branch or commit',
+      padding: const EdgeInsets.only(right: 6),
+      child: RevisionHandle(
+        revision: point,
+        onDrop: widget.onDrop,
         child: InkWell(
           onSecondaryTapUp: (event) =>
               widget.onRefMenu(ref, event.globalPosition),
-          child: Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: LabelChip(
-              label: point.label,
-              icon: icon,
-              color: color,
-              maxWidth: maxWidth,
-            ),
+          child: LabelChip(
+            label: point.label,
+            icon: icon,
+            color: color,
+            maxWidth: maxWidth,
           ),
         ),
       ),
@@ -420,19 +417,20 @@ class HistoryState extends State<History> {
                 );
                 final point = Revision.commit(widget.repo, commit);
 
-                return Material(
-                  color: widget.selected == commit.id ? edge : base,
-                  child: InkWell(
-                    onTap: () => widget.onSelect(commit),
-                    onSecondaryTapUp: (event) =>
-                        widget.onMenu(commit, event.globalPosition),
-                    child: Row(
-                      children: [
-                        if (filter.isEmpty)
-                          RevisionHandle(
-                            revision: point,
-                            onDrop: widget.onDrop,
-                            child: ClipRect(
+                return RevisionHandle(
+                  key: ValueKey(commit.id),
+                  revision: point,
+                  onDrop: widget.onDrop,
+                  child: Material(
+                    color: widget.selected == commit.id ? edge : base,
+                    child: InkWell(
+                      onTap: () => widget.onSelect(commit),
+                      onSecondaryTapUp: (event) =>
+                          widget.onMenu(commit, event.globalPosition),
+                      child: Row(
+                        children: [
+                          if (filter.isEmpty)
+                            ClipRect(
                               child: CustomPaint(
                                 size: Size(
                                   math.min(width, box.maxWidth * 0.25),
@@ -444,57 +442,51 @@ class HistoryState extends State<History> {
                                   head: commit.id == widget.repo.head,
                                 ),
                               ),
-                            ),
-                          )
-                        else
-                          const SizedBox(width: 12),
-                        if (refs.isNotEmpty && box.maxWidth > 300) ...[
-                          for (final ref in refs.take(count))
-                            badge(
-                              ref,
-                              math.min(166, box.maxWidth * 0.31 / count),
-                            ),
-                          if (refs.length > count)
-                            Tooltip(
-                              message: refs.skip(count).join('\n'),
-                              child: Text(
-                                '+${refs.length - count}  ',
-                                style: mono.copyWith(color: muted),
+                            )
+                          else
+                            const SizedBox(width: 12),
+                          if (refs.isNotEmpty && box.maxWidth > 300) ...[
+                            for (final ref in refs.take(count))
+                              badge(
+                                ref,
+                                math.min(166, box.maxWidth * 0.31 / count),
                               ),
-                            ),
-                        ],
-                        Expanded(
-                          child: RevisionHandle(
-                            revision: point,
-                            onDrop: widget.onDrop,
-                            child: SizedBox.expand(
-                              child: Align(
-                                alignment: Alignment.centerLeft,
+                            if (refs.length > count)
+                              Tooltip(
+                                message: refs.skip(count).join('\n'),
                                 child: Text(
-                                  commit.subject,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                  '+${refs.length - count}  ',
+                                  style: mono.copyWith(color: muted),
+                                ),
+                              ),
+                          ],
+                          Expanded(
+                            child: Text(
+                              commit.subject,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (box.maxWidth > 520)
+                            SizedBox(
+                              width: 110,
+                              child: Text(
+                                commit.author,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: muted,
+                                  fontSize: 12,
                                 ),
                               ),
                             ),
-                          ),
-                        ),
-                        if (box.maxWidth > 520)
-                          SizedBox(
-                            width: 110,
-                            child: Text(
-                              commit.author,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: muted,
-                                fontSize: 12,
-                              ),
+                          if (box.maxWidth > 390)
+                            Text(
+                              commit.date,
+                              style: mono.copyWith(color: muted),
                             ),
-                          ),
-                        if (box.maxWidth > 390)
-                          Text(commit.date, style: mono.copyWith(color: muted)),
-                        const SizedBox(width: 14),
-                      ],
+                          const SizedBox(width: 14),
+                        ],
+                      ),
                     ),
                   ),
                 );

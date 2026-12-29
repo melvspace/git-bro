@@ -67,7 +67,7 @@ class _GitBroState extends State<GitBro> {
   @override
   Widget build(BuildContext context) => MaterialApp.router(
     title: 'Git Bro',
-    builder: (_, child) => ScaledDesktop(child: child!),
+    builder: (_, child) => ScaledDesktop(child: DragRegion(child: child!)),
     debugShowCheckedModeBanner: false,
     routerConfig: router,
     theme: graphiteTheme(),

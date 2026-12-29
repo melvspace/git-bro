@@ -24,37 +24,14 @@ class RevisionHandle extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => DragTarget<Revision>(
-    onWillAcceptWithDetails: (event) => revision.accepts(event.data),
-    onAcceptWithDetails: (event) => onDrop(event.data, revision, event.offset),
-    builder: (_, candidates, _) {
-      final hover = candidates.isNotEmpty;
-
-      return DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(4),
-          border: hover ? Border.all(color: accent, width: 1.5) : null,
-          color: hover ? accent.withValues(alpha: 0.1) : null,
-        ),
-        child: Draggable<Revision>(
-          data: revision,
-          maxSimultaneousDrags: 1,
-          dragAnchorStrategy: pointerDragAnchorStrategy,
-          feedback: Transform.translate(
-            offset: const Offset(12, 12),
-            child: DragLabel(
-              text: revision.label,
-              icon: revision.ref == null
-                  ? LucideIcons.gitCommitHorizontal
-                  : LucideIcons.gitBranch,
-            ),
-          ),
-          childWhenDragging: Opacity(opacity: 0.4, child: child),
-          child: child,
-        ),
-      );
-    },
+  Widget build(BuildContext context) => DropSurface<Revision>(
+    accepts: revision.accepts,
+    onDrop: (event) => onDrop(event.data, revision, event.offset),
+    child: DragSource<Revision>(
+      data: revision,
+      feedback: DragLabel(text: revision.label, icon: revisionIcon(revision)),
+      child: child,
+    ),
   );
 }
 

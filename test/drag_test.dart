@@ -9,6 +9,7 @@ import 'package:git_bro/refs.dart';
 import 'package:git_bro/repository.dart';
 import 'package:git_bro/scale.dart';
 import 'package:git_bro/workspace.dart';
+import 'package:headless/ui_kit.dart';
 
 import 'revisions_test.dart' show diverged;
 
@@ -54,6 +55,40 @@ void main() {
         await gesture.up();
         await tester.pumpAndSettle();
       }
+
+      final subject = tester.getCenter(graph('Main'));
+      final bounds = tester.getRect(find.byType(History));
+      final hovering = await tester.startGesture(
+        tester.getCenter(graph('Topic')),
+        kind: PointerDeviceKind.mouse,
+      );
+      await hovering.moveBy(const Offset(20, 0));
+      await tester.pump();
+
+      for (final x in [
+        bounds.left + 15,
+        tester.getCenter(graph('main')).dx,
+        subject.dx,
+        bounds.right - 120,
+        bounds.right - 20,
+      ]) {
+        await hovering.moveTo(Offset(x, subject.dy));
+        await tester.pump(const Duration(milliseconds: 600));
+        final outline = find.byWidgetPredicate(
+          (w) =>
+              w is DecoratedBox &&
+              w.decoration is BoxDecoration &&
+              (w.decoration as BoxDecoration).border ==
+                  Border.all(color: accent, width: 1.5),
+        );
+        expect(outline, findsOneWidget);
+        expect(tester.getRect(outline).width, closeTo(bounds.width, 1));
+        expect(find.textContaining('Drag onto'), findsNothing);
+      }
+
+      await hovering.moveTo(const Offset(1, 1));
+      await hovering.up();
+      await tester.pumpAndSettle();
 
       await drag(graph('feature/foo/bar'), sidebar('main'));
       expect(find.text('Merge into target…'), findsOneWidget);

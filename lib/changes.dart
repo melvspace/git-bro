@@ -268,16 +268,14 @@ class _ChangePaneState extends State<_ChangePane> {
 
     if (file.status == 'U') return row;
 
-    return Draggable<FileDrag>(
+    return DragSource<FileDrag>(
       data: (tree: widget.tree, files: files),
-      maxSimultaneousDrags: 1,
       feedback: DragLabel(
         text: files.length == 1
             ? p.posix.basename(file.path)
             : '${files.length} files',
         icon: LucideIcons.fileText,
       ),
-      childWhenDragging: Opacity(opacity: 0.35, child: row),
       child: row,
     );
   }
