@@ -278,6 +278,7 @@ class HistoryState extends State<History> {
     final request = LogRequest(
       widget.repo.root,
       offset: offset,
+      tips: widget.repo.historyTips,
       query: filter,
       revision: widget.repo.refs[scope],
       matchingRefs: {

@@ -261,6 +261,7 @@ class LogRequest {
     this.limit = pageSize,
     this.query = '',
     this.revision,
+    this.tips,
     this.matchingRefs = const {},
   });
 
@@ -269,12 +270,19 @@ class LogRequest {
   final String root, query;
   final int offset, limit;
   final String? revision;
+  final Set<String>? tips;
   final Set<String> matchingRefs;
 
   Future<LogPage> load() => Isolate.run(_read);
 
   Future<LogPage> _read() async {
     final filter = query.trim().toLowerCase();
+    final starts = revision == null ? tips : null;
+
+    if (starts != null && starts.isEmpty) {
+      return (commits: <Commit>[], next: null);
+    }
+
     final process = await Git(root)._start([
       'log',
       '--no-show-signature',
@@ -284,14 +292,17 @@ class LogRequest {
       '--skip=$offset',
       if (filter.isEmpty) '--max-count=${limit + 1}',
       '--format=%H%x00%P%x00%an%x00%as%x00%s',
-      if (revision == null) ...[
+      if (revision != null)
+        revision!
+      else if (starts != null)
+        '--stdin'
+      else ...[
         '--branches',
         '--tags',
         '--remotes',
         '--ignore-missing',
         'HEAD',
-      ] else
-        revision!,
+      ],
       '--',
     ]);
     const decoder = Utf8Decoder(allowMalformed: true);
@@ -302,6 +313,9 @@ class LogRequest {
     final commits = <Commit>[];
     var cursor = offset;
     int? next;
+
+    if (starts != null) process.stdin.writeln(starts.join('\n'));
+
     await process.stdin.close();
 
     try {
@@ -345,6 +359,7 @@ class Repository extends Git {
 
   late final String branch;
   late final LogPage firstPage;
+  late final Set<String> historyTips;
   List<Commit> get commits => firstPage.commits;
   final refs = <String, String>{};
   final stashes = <String, String>{};
@@ -386,9 +401,7 @@ class Repository extends Git {
     final path = await Git(directory).run(['rev-parse', '--show-toplevel']);
     final repo = Repository._(path.replaceFirst(RegExp(r'\r?\n$'), ''));
     await Future.wait<void>([
-      LogRequest(repo.root, limit: limit)._read().then((page) {
-        repo.firstPage = page;
-      }),
+      repo._readHistory(limit),
       repo
           .run(['status', '--porcelain=v1', '-uall', '-z', '--no-renames'])
           .then((raw) {
@@ -406,22 +419,43 @@ class Repository extends Git {
       repo.run(['branch', '--show-current']).then((raw) {
         repo.branch = raw.trim().isEmpty ? 'Detached HEAD' : raw.trim();
       }),
-      repo
-          .run(['rev-parse', '--verify', '--quiet', 'HEAD'], allowed: {0, 1})
-          .then((raw) {
-            repo.head = raw.isEmpty ? null : raw.trim();
-          }),
       repo.run(['remote']).then((raw) {
         repo.remotes.addAll(const LineSplitter().convert(raw));
         repo.remotes.sort((a, b) => b.length.compareTo(a.length));
       }),
-      repo._readRefs(),
       repo.listWorktrees().then((items) {
         repo.worktrees = items;
       }),
     ]);
 
     return repo;
+  }
+
+  Future<void> _readHistory(int limit) async {
+    await Future.wait<void>([
+      _readRefs(),
+      run(['rev-parse', '--verify', '--quiet', 'HEAD'], allowed: {0, 1}).then((
+        raw,
+      ) {
+        head = raw.isEmpty ? null : raw.trim();
+      }),
+    ]);
+
+    // Keep --skip relative to the same history even when another checkout
+    // moves a branch between pages. Stdin also avoids command length limits.
+    historyTips = {...refs.values, ?head};
+    final request = LogRequest(
+      root,
+      limit: limit,
+      tips: historyTips,
+    );
+
+    await Future.wait<void>([
+      request._read().then((page) {
+        firstPage = page;
+      }),
+      _readDivergence(),
+    ]);
   }
 
   Future<void> _readRefs() async {
@@ -452,7 +486,9 @@ class Repository extends Git {
         );
       }
     }
+  }
 
+  Future<void> _readDivergence() async {
     if (upstream == null) return;
 
     final counts = await run(

@@ -6,6 +6,34 @@ import 'revisions_test.dart' show diverged;
 import 'git_fixture.dart';
 
 void main() {
+  test('a moving branch cannot shift a page or disrupt a search', () async {
+    final git = await fixture();
+
+    for (final name in ['One', 'Two', 'Three']) {
+      await git.run(['commit', '--allow-empty', '-m', name]);
+    }
+
+    final snapshot = await Repository.open(git.root, limit: 2);
+    await git.run(['commit', '--allow-empty', '-m', 'New tip']);
+    final more = await LogRequest(
+      git.root,
+      offset: snapshot.firstPage.next!,
+      tips: snapshot.historyTips,
+    ).load();
+    final search = await LogRequest(
+      git.root,
+      query: 'New tip',
+      tips: snapshot.historyTips,
+    ).load();
+
+    expect(
+      [...snapshot.commits, ...more.commits].map((c) => c.subject),
+      ['Three', 'Two', 'One', 'Initial content'],
+    );
+    expect(search.commits, isEmpty);
+    expect((await Repository.open(git.root)).commits.first.subject, 'New tip');
+  });
+
   test(
     'searches past the first page with no duplicates across sparse matches',
     () async {
