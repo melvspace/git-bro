@@ -386,6 +386,54 @@ class HistoryState extends State<History> {
     );
   }
 
+  Widget commitTitle(Commit commit) {
+    final subject = Text(
+      commit.subject,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    final refs = tags[commit.id];
+
+    if (refs == null || refs.isEmpty) return subject;
+
+    // Share the space left by the graph, author and date with the subject.
+    return LayoutBuilder(
+      builder: (_, box) {
+        if (box.maxWidth < 165) return subject;
+
+        final count = math.min(box.maxWidth >= 320 ? 2 : 1, refs.length);
+        final more = refs.length - count;
+        final budget = box.maxWidth * 0.68 - (more > 0 ? 42 : 0);
+        final limit = math.min(166.0, budget / count - 6);
+
+        return Row(
+          children: [
+            for (final ref in refs.take(count))
+              badge(
+                ref: ref,
+                commit: commit,
+                maxWidth: limit,
+              ),
+            if (more > 0)
+              Tooltip(
+                message: refs.skip(count).join('\n'),
+                child: SizedBox(
+                  width: 42,
+                  child: Text(
+                    '+$more',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: mono.copyWith(color: muted),
+                  ),
+                ),
+              ),
+            Expanded(child: subject),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   void dispose() {
     debounce?.cancel();
@@ -462,11 +510,6 @@ class HistoryState extends State<History> {
 
                 final row = rows[i];
                 final commit = row.commit;
-                final refs = tags[commit.id] ?? [];
-                final count = math.min(
-                  box.maxWidth >= 630 ? 2 : 1,
-                  refs.length,
-                );
                 final point = Revision.commit(widget.repo, commit);
 
                 return RevisionHandle(
@@ -497,32 +540,7 @@ class HistoryState extends State<History> {
                             )
                           else
                             const SizedBox(width: 12),
-                          if (refs.isNotEmpty && box.maxWidth > 300) ...[
-                            for (final ref in refs.take(count))
-                              badge(
-                                ref: ref,
-                                commit: commit,
-                                maxWidth: math.min(
-                                  166,
-                                  box.maxWidth * 0.31 / count,
-                                ),
-                              ),
-                            if (refs.length > count)
-                              Tooltip(
-                                message: refs.skip(count).join('\n'),
-                                child: Text(
-                                  '+${refs.length - count}  ',
-                                  style: mono.copyWith(color: muted),
-                                ),
-                              ),
-                          ],
-                          Expanded(
-                            child: Text(
-                              commit.subject,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
+                          Expanded(child: commitTitle(commit)),
                           if (box.maxWidth > 520)
                             SizedBox(
                               width: 110,
