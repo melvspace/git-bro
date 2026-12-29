@@ -132,6 +132,42 @@ void main() {
     },
   );
 
+  test(
+    'publishes a new branch to a named remote and counts divergence',
+    () async {
+      final git = await fixture();
+      final remote = await Directory.systemTemp.createTemp('remote-');
+      addTearDown(() => remote.delete(recursive: true));
+      await Git(remote.path).run(['init', '--bare']);
+      await git.run(['remote', 'add', 'mirror', remote.path]);
+      final repo = await Repository.open(git.root);
+      final plan = BranchPush(
+        source: Revision.ref(repo, repo.currentRef!),
+        remote: 'mirror',
+        branch: 'published/topic',
+        track: true,
+      );
+      await plan.run();
+      await git.run(['commit', '--allow-empty', '-m', 'Ahead']);
+      final ahead = await Repository.open(git.root);
+
+      expect(ahead.ahead, 1);
+      expect(ahead.behind, 0);
+      expect(ahead.tracking[ahead.currentRef], (
+        remote: 'mirror',
+        branch: 'published/topic',
+      ));
+      expect(ahead.upstream, 'mirror/published/topic');
+
+      await git.run([
+        'update-ref',
+        '-d',
+        'refs/remotes/mirror/published/topic',
+      ]);
+      expect((await Repository.open(git.root)).upstreamGone, isTrue);
+    },
+  );
+
   test('parses binary counts and preserves tabs in paths', () {
     final files = parseStats('2\t3\tpath\tname\x00-\t-\timage\x00');
     expect(files.first.path, 'path\tname');

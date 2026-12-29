@@ -38,6 +38,50 @@ class Revision {
   }
 }
 
+class BranchPush {
+  const BranchPush({
+    required this.source,
+    required this.remote,
+    required this.branch,
+    this.track = false,
+  });
+
+  final Revision source;
+  final String remote, branch;
+  final bool track;
+
+  List<String> get command => [
+    'push',
+    '--no-follow-tags',
+    if (track) '--set-upstream',
+    '--',
+    remote,
+    '${source.ref}:refs/heads/$branch',
+  ];
+
+  Future<void> run() async {
+    final repo = source.repo;
+
+    if (!source.local ||
+        !repo.remotes.contains(remote) ||
+        branch.isEmpty ||
+        branch.startsWith('-')) {
+      throw const GitError(
+        'Choose a local branch and a valid remote destination.',
+      );
+    }
+
+    await source.checkTip();
+    final validated = await repo.run(['check-ref-format', '--branch', branch]);
+
+    if (validated.trimRight() != branch) {
+      throw const GitError('Enter the literal destination branch name.');
+    }
+
+    await repo.run(command);
+  }
+}
+
 enum RevisionOperation { merge, squash, rebase, cherryPick, push, compare }
 
 class RevisionAction {
@@ -134,13 +178,11 @@ List<RevisionAction> revisionActions(Revision source, Revision target) {
         RevisionOperation.push,
         'Push $from to $to',
         'Update this remote branch without force pushing.',
-        command: [
-          'push',
-          '--no-follow-tags',
-          '--',
-          remote,
-          '${source.ref}:refs/heads/$branch',
-        ],
+        command: BranchPush(
+          source: source,
+          remote: remote,
+          branch: branch,
+        ).command,
       );
     }
   }

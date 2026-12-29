@@ -13,6 +13,7 @@ import 'diff.dart';
 import 'history.dart';
 import 'panels.dart';
 import 'preferences.dart';
+import 'push.dart';
 import 'refs.dart';
 import 'repository.dart';
 import 'revision_drag.dart';
@@ -163,6 +164,21 @@ class _WorkspaceState extends ConsumerState<Workspace> {
     if (mounted) actions[choice]?.call();
   }
 
+  Future<void> push(Revision source, [String? remote]) async {
+    final plan = await showDialog<BranchPush>(
+      context: context,
+      builder: (_) => PushDialog(source: source, remote: remote),
+    );
+
+    if (plan == null || !mounted) return;
+
+    await perform(() async {
+      await plan.run();
+
+      if (mounted) notice(context, 'Pushed to ${plan.remote}/${plan.branch}');
+    });
+  }
+
   void refsMenu(Repository repo, String ref) {
     final name = ref.split('/').skip(2).join('/');
     final local = ref.startsWith('refs/heads/');
@@ -187,6 +203,8 @@ class _WorkspaceState extends ConsumerState<Workspace> {
           ref,
         ], confirm: 'Replay ${repo.branch} on $name?'),
       },
+      if (local && repo.remotes.isNotEmpty)
+        'Push branch…': () => push(Revision.ref(repo, ref)),
       'Show history': () => history.currentState?.showRef(ref),
       'Create branch here': () => named('branch', ref),
       if (local)
@@ -268,6 +286,7 @@ class _WorkspaceState extends ConsumerState<Workspace> {
     repo: repo,
     onChanges: () => pick(null),
     onDrop: drop,
+    onPublish: push,
     changesSelected: selected == null,
     onMenu: (ref) => refsMenu(repo, ref),
     onRef: (ref) {
@@ -561,29 +580,19 @@ class _WorkspaceState extends ConsumerState<Workspace> {
                       : () => execute(['fetch', '--all']),
                 ),
                 tool(
-                  'Pull',
+                  repo.behind == 0 ? 'Pull' : 'Pull ${repo.behind}',
                   LucideIcons.arrowDown,
-                  repo.upstream == null
+                  repo.upstream == null || repo.upstreamGone
                       ? null
                       : () => execute(['pull', '--ff-only']),
                 ),
                 tool(
-                  'Push',
+                  repo.ahead == 0 ? 'Push' : 'Push ${repo.ahead}',
                   LucideIcons.arrowUp,
-                  repo.remotes.isEmpty || repo.currentRef == null
+                  repo.remotes.isEmpty ||
+                          !repo.refs.containsKey(repo.currentRef)
                       ? null
-                      : () => execute(
-                          [
-                            'push',
-                            if (repo.upstream == null) ...[
-                              '-u',
-                              'origin',
-                              'HEAD',
-                            ],
-                          ],
-                          confirm:
-                              'Push ${repo.branch} to ${repo.upstream ?? 'origin'}?',
-                        ),
+                      : () => push(Revision.ref(repo, repo.currentRef!)),
                 ),
                 vertical,
                 tool(
@@ -741,7 +750,11 @@ class _WorkspaceState extends ConsumerState<Workspace> {
                     ),
                     Flexible(
                       child: Text(
-                        repo.upstream ?? repo.branch,
+                        repo.upstreamGone
+                            ? '${repo.upstream} (gone)'
+                            : repo.upstream == null
+                            ? repo.branch
+                            : '${repo.upstream}   ↑ ${repo.ahead}   ↓ ${repo.behind}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: muted, fontSize: 11),

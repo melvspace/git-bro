@@ -314,6 +314,10 @@ class Repository extends Git {
   bool get hasMore => firstPage.next != null;
   String? operation;
   String? upstream;
+  final tracking = <String, ({String remote, String branch})>{};
+  int ahead = 0;
+  int behind = 0;
+  bool upstreamGone = false;
   String? head;
   final remotes = <String>[];
 
@@ -368,7 +372,8 @@ class Repository extends Git {
   Future<void> _readRefs() async {
     final raw = await run([
       'for-each-ref',
-      '--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream:short)%00%(symref)%00%(HEAD)',
+      '--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream:short)%00%(symref)%00%(HEAD)'
+          '%00%(upstream:remotename)%00%(upstream:remoteref)',
       'refs/heads',
       'refs/remotes',
       'refs/tags',
@@ -381,9 +386,31 @@ class Repository extends Git {
 
       refs[parts.first] = parts[2].isEmpty ? parts[1] : parts[2];
 
-      if (parts.last == '*' && parts[3].isNotEmpty) {
+      if (parts[5] == '*' && parts[3].isNotEmpty) {
         upstream = parts[3];
       }
+
+      if (parts[6].isNotEmpty && parts[7].startsWith('refs/heads/')) {
+        tracking[parts.first] = (
+          remote: parts[6],
+          branch: parts[7].substring('refs/heads/'.length),
+        );
+      }
+    }
+
+    if (upstream == null) return;
+
+    final counts = await run(
+      ['rev-list', '--left-right', '--count', 'HEAD...@{upstream}', '--'],
+      allowed: {0, 128},
+    );
+    final values = counts.trim().split('\t');
+
+    if (values.length == 2) {
+      ahead = int.parse(values.first);
+      behind = int.parse(values.last);
+    } else {
+      upstreamGone = true;
     }
   }
 

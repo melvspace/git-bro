@@ -31,7 +31,8 @@ class RefNode {
   int count = 0;
 
   bool get section => depth == 0;
-  bool get folder => section || count > 0;
+  bool get remoteRoot => group == RefGroup.remote && depth == 1;
+  bool get folder => section || count > 0 || remoteRoot;
 }
 
 class RefTree {
@@ -39,11 +40,36 @@ class RefTree {
     Iterable<String> refs,
     Map<String, String> stashes, {
     String filter = '',
+    List<String> remotes = const [],
   }) {
     final query = filter.toLowerCase();
 
+    final remoteRoot = roots[RefGroup.remote.prefix]!;
+
+    for (final name in remotes) {
+      if (!name.toLowerCase().contains(query)) continue;
+
+      remoteRoot.folders[name] = RefNode(
+        RefGroup.remote,
+        '${remoteRoot.path}/$name',
+        name,
+        1,
+      );
+    }
+
     for (final path in refs) {
       final parts = path.split('/');
+
+      if (parts[1] == 'remotes') {
+        final remote = remotes
+            .where((name) => path.startsWith('refs/remotes/$name/'))
+            .firstOrNull;
+
+        if (remote != null && remote.contains('/')) {
+          parts.replaceRange(2, 3 + '/'.allMatches(remote).length, [remote]);
+        }
+      }
+
       final parent = roots['${parts[0]}/${parts[1]}'];
 
       if (parent == null ||
@@ -116,6 +142,7 @@ class ReferencePanel extends ConsumerStatefulWidget {
     required this.onStash,
     required this.changesSelected,
     required this.onDrop,
+    this.onPublish,
   });
 
   final Repository repo;
@@ -123,6 +150,7 @@ class ReferencePanel extends ConsumerStatefulWidget {
   final ValueChanged<String> onRef, onMenu, onStash;
   final bool changesSelected;
   final RevisionDrop onDrop;
+  final void Function(Revision, String)? onPublish;
 
   @override
   ConsumerState<ReferencePanel> createState() => _ReferencePanelState();
@@ -187,6 +215,7 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
       widget.repo.refs.keys,
       widget.repo.stashes,
       filter: search.text.trim(),
+      remotes: widget.repo.remotes,
     );
     rows = tree.visible(expanded, searching: filtering);
   }
@@ -213,7 +242,7 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
     final folder = node.folder;
     final stash = node.group == RefGroup.stash && !folder;
     final indent = (node.depth * 13.0).clamp(0.0, 76.0);
-    final remote = node.group == RefGroup.remote && node.depth == 1;
+    final remote = node.remoteRoot;
     final icon = folder && !remote
         ? (open ? LucideIcons.folderOpen : LucideIcons.folderClosed)
         : node.group.icon;
@@ -294,15 +323,36 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
       ),
     );
 
-    if (folder && !open) {
-      return ExpandOnHover(
-        key: ValueKey(node.path),
-        onExpand: activate,
-        child: row,
+    if (folder) {
+      final tile = open
+          ? row
+          : ExpandOnHover(
+              key: ValueKey(node.path),
+              onExpand: activate,
+              child: row,
+            );
+
+      if (!remote || widget.onPublish == null) return tile;
+
+      return DragTarget<Revision>(
+        key: ValueKey('publish:${node.name}'),
+        onWillAcceptWithDetails: (event) =>
+            event.data.repo == widget.repo &&
+            event.data.local &&
+            widget.repo.remotes.contains(node.name),
+        onAcceptWithDetails: (event) =>
+            widget.onPublish!(event.data, node.name),
+        builder: (_, candidates, _) => DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: candidates.isEmpty ? null : Border.all(color: accent),
+          ),
+          child: tile,
+        ),
       );
     }
 
-    if (folder || stash) return row;
+    if (stash) return row;
 
     return RevisionHandle(
       key: ValueKey(node.path),

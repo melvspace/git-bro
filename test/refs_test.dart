@@ -35,6 +35,19 @@ void main() {
     );
   });
 
+  test('keeps empty and slash-named remotes as publish targets', () {
+    final tree = RefTree(
+      ['refs/remotes/team/one/feature/foo'],
+      {},
+      remotes: ['team/one', 'empty'],
+    );
+    final rows = tree.visible({'refs/remotes', 'refs/remotes/team/one'});
+    final remotes = rows.where((node) => node.remoteRoot);
+    expect(remotes.map((node) => node.name), ['team/one', 'empty']);
+    expect(remotes.last.folder, isTrue);
+    expect(rows.any((node) => node.name == 'feature'), isTrue);
+  });
+
   testWidgets(
     'reveals current branch, filters closed folders and remembers expansion',
     (tester) async {
