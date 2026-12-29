@@ -150,7 +150,7 @@ void main() {
     }
 
     expect(laneStep().dx, closeTo(28 * 1.8, 1));
-    expect(laneStep().dy, closeTo(36 * 1.8, 1));
+    expect(laneStep().dy, closeTo(28 * 1.8, 1));
     expect(inGraph('feature/foo/bar'), findsOneWidget);
     expect(inGraph('2026-10-10'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -171,7 +171,7 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
     expect(history.horizontal.hasClients, isFalse);
-    expect(laneStep(), const Offset(28, 36));
+    expect(laneStep(), const Offset(28, 28));
     expect(inGraph('2026-10-10'), findsWidgets);
     expect(inGraph('Test'), findsWidgets);
     expect(tester.takeException(), isNull);

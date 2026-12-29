@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:git_bro/graph.dart';
 import 'package:git_bro/repository.dart';
 
+const height = GraphGeometry.rowHeight;
+
 Commit commit(String id, [List<String> parents = const []]) => Commit([
   id,
   parents.join(' '),
@@ -22,12 +24,12 @@ Future<int Function(int, int)> renderAlpha(
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder)
     ..scale(scale)
-    ..translate(0, 36);
-  painter.paint(canvas, const Size(200, 36));
+    ..translate(0, height);
+  painter.paint(canvas, const Size(200, height));
   final picture = recorder.endRecording();
   final width = (200 * scale).ceil();
   final rgba = await tester.runAsync(() async {
-    final image = await picture.toImage(width, (108 * scale).ceil());
+    final image = await picture.toImage(width, (height * 3 * scale).ceil());
     final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
     image.dispose();
 
@@ -280,7 +282,7 @@ void main() {
             alignment: Alignment.topLeft,
             child: SizedBox(
               width: 660,
-              height: 36,
+              height: height,
               child: CommitGraph(
                 row: row,
                 geometry: geometry,
@@ -297,7 +299,7 @@ void main() {
     await render(rows.last, wide);
     final avatar = tester.getCenter(find.text('NJ'));
     expect(avatar.dx, closeTo(wide.center(1), 0.1));
-    expect(avatar.dy, closeTo(18, 0.1));
+    expect(avatar.dy, closeTo(height / 2, 0.1));
     expect(tester.getTopLeft(find.text('A commit')).dx, wide.titleStart);
 
     await render(rows.first, wide);
@@ -331,7 +333,8 @@ void main() {
           scale,
         );
 
-        int at(double x) => alpha((x * scale).floor(), (54 * scale).floor());
+        int at(double x) =>
+            alpha((x * scale).floor(), (height * 1.5 * scale).floor());
 
         void expectFade(double edge, double direction) {
           final halfway = at(edge + direction * 12);
@@ -388,11 +391,12 @@ void main() {
     );
 
     // Sample above the row tint, halfway through each 24-pixel fade.
-    expect(alpha(46, 38), closeTo(128, 1));
-    expect(alpha(130, 38), closeTo(128, 1));
-    expect(alpha(74, 38), 255);
-    expect(alpha(18, 38), 0);
-    expect(alpha(158, 38), 0);
+    final y = height.toInt() + 1;
+    expect(alpha(46, y), closeTo(128, 1));
+    expect(alpha(130, y), closeTo(128, 1));
+    expect(alpha(74, y), 255);
+    expect(alpha(18, y), 0);
+    expect(alpha(158, y), 0);
   });
 
   testWidgets('tracks reach each edge without covering adjacent rows', (
@@ -407,7 +411,7 @@ void main() {
       final painter = GraphPainter(
         row: row,
         geometry: GraphGeometry.fit(1, 200),
-        head: false,
+        head: true,
       );
       final pixel = await renderAlpha(
         tester,
@@ -417,10 +421,39 @@ void main() {
 
       int alpha(int y) => pixel((20 * scale).floor(), y);
 
-      expect(alpha((36 * scale).floor() - 1), 0);
-      expect(alpha((36 * scale).ceil()), 255);
-      expect(alpha((72 * scale).floor() - 1), 255);
-      expect(alpha((72 * scale).ceil()), 0);
+      expect(alpha((height * scale).floor() - 1), 0);
+      expect(alpha((height * scale).ceil()), 255);
+      expect(alpha((height * 2 * scale).floor() - 1), 255);
+      expect(alpha((height * 2 * scale).ceil()), 0);
+    }
+  });
+
+  testWidgets('a selected HEAD leaves the full row highlight unobstructed', (
+    tester,
+  ) async {
+    final row = layout([commit('only')]).single;
+    final geometry = GraphGeometry.fit(1, 200);
+    final painter = GraphPainter(
+      row: row,
+      geometry: geometry,
+      head: true,
+      selected: true,
+    );
+
+    for (final scale in [0.7, 1.0, 1.25, 1.5, 1.8]) {
+      final alpha = await renderAlpha(
+        tester,
+        painter,
+        scale,
+      );
+      final middle = (height * 1.5 * scale).floor();
+      expect(alpha((100 * scale).floor(), middle), 0);
+      expect(alpha((20 * scale).floor(), middle), 255);
+
+      for (var x = 0; x < (40 * scale).ceil(); x++) {
+        expect(alpha(x, (height * scale).floor() - 1), 0);
+        expect(alpha(x, (height * 2 * scale).ceil()), 0);
+      }
     }
   });
 }

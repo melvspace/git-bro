@@ -91,6 +91,7 @@ class GraphGeometry {
     required this.maxWidth,
   });
 
+  static const rowHeight = 28.0;
   static const margin = 20.0;
   static const titleGap = 8.0;
   static const authorThreshold = 460.0;
@@ -264,12 +265,14 @@ class CommitGraph extends StatelessWidget {
     required this.geometry,
     required this.head,
     required this.child,
+    this.selected = false,
     this.scroll,
   });
 
   final GraphRow row;
   final GraphGeometry geometry;
   final bool head;
+  final bool selected;
   final Widget child;
   final ScrollController? scroll;
 
@@ -294,6 +297,7 @@ class CommitGraph extends StatelessWidget {
       row: row,
       geometry: geometry,
       head: head,
+      selected: selected,
       offset: offset,
     );
     final radius = painter.radius;
@@ -345,16 +349,18 @@ class GraphPainter extends CustomPainter {
     required this.row,
     required this.geometry,
     required this.head,
+    this.selected = false,
     this.offset = 0,
   });
 
   final GraphRow row;
   final GraphGeometry geometry;
   final bool head;
+  final bool selected;
   final double offset;
 
   double get radius {
-    final limit = row.merge ? 6.2 : 12.0;
+    final limit = row.merge ? 5.2 : 10.0;
     final fraction = row.merge ? 0.28 : 0.43;
 
     return (geometry.spacing * fraction).clamp(1.5, limit);
@@ -401,15 +407,19 @@ class GraphPainter extends CustomPainter {
       0.4 * pinProgress,
     )!;
     final pen = Paint()..color = color.withValues(alpha: 0.073);
-    canvas.drawRect(
-      Rect.fromLTRB(
-        center.dx,
-        4,
-        size.width,
-        size.height - 4,
-      ),
-      pen,
-    );
+
+    if (!selected) {
+      canvas.drawRect(
+        Rect.fromLTRB(
+          center.dx,
+          2,
+          size.width,
+          size.height - 2,
+        ),
+        pen,
+      );
+    }
+
     pen
       ..style = PaintingStyle.stroke
       ..strokeWidth = (geometry.spacing / 6).clamp(0.7, 2.0);
@@ -535,7 +545,7 @@ class GraphPainter extends CustomPainter {
     canvas.restore();
 
     if (head) {
-      final ring = radius + math.min(3.3, geometry.spacing * 0.16);
+      final ring = radius + math.min(2.4, geometry.spacing * 0.16);
       pen
         ..style = PaintingStyle.fill
         ..color = base;
@@ -546,7 +556,7 @@ class GraphPainter extends CustomPainter {
       );
       pen
         ..style = PaintingStyle.stroke
-        ..strokeWidth = (geometry.spacing / 6).clamp(0.8, 1.8)
+        ..strokeWidth = (geometry.spacing / 6).clamp(0.8, 1.6)
         ..color = green;
       canvas.drawCircle(
         center,
@@ -587,6 +597,7 @@ class GraphPainter extends CustomPainter {
   bool shouldRepaint(GraphPainter oldDelegate) =>
       oldDelegate.row != row ||
       oldDelegate.head != head ||
+      oldDelegate.selected != selected ||
       oldDelegate.offset != offset ||
       oldDelegate.geometry.spacing != geometry.spacing ||
       oldDelegate.geometry.width != geometry.width ||

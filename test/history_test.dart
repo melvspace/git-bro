@@ -18,6 +18,8 @@ void main() {
     addTearDown(search.dispose);
     Commit? selected;
 
+    const older = 'refs/heads/older';
+    repo.refs[older] = 'commit-30';
     repo.commits
       ..clear()
       ..addAll([
@@ -26,6 +28,14 @@ void main() {
             'commit-$i',
             'parent-$i',
             'Author $i',
+            '2026-10-10',
+            'Row $i',
+          ]),
+        for (var i = 9; i < 60; i++)
+          Commit([
+            i == 9 ? 'parent-0' : 'commit-$i',
+            'commit-${i + 1}',
+            'Archive',
             '2026-10-10',
             'Row $i',
           ]),
@@ -64,7 +74,7 @@ void main() {
 
     await tester.tap(last);
     await tester.pumpAndSettle();
-    expect(selected, repo.commits.last);
+    expect(selected, repo.commits[8]);
     expect(state.horizontal.position.extentAfter, 0);
     expect(tester.getTopLeft(title), origin);
 
@@ -93,6 +103,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(state.horizontal.offset, 0);
     expect(state.scroll.offset, 0);
+
+    state.reveal(older);
+    await tester.pumpAndSettle();
+    expect(selected, repo.commits[30]);
+    expect(tester.getTopLeft(find.text('Row 30')).dy, origin.dy);
     expect(tester.takeException(), isNull);
   });
 

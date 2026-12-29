@@ -89,7 +89,10 @@ void main() {
       }
 
       final badge = tester.getCenter(graph('main'));
-      await hovering.moveTo(Offset(badge.dx, subject.dy - 20));
+      final row = tester.getRect(
+        find.ancestor(of: graph('Main'), matching: find.byType(CommitGraph)),
+      );
+      await hovering.moveTo(Offset(badge.dx, row.top + 1));
       await tester.pump();
       expect(find.byType(DragLabel), findsNothing);
       await hovering.moveTo(const Offset(1, 1));

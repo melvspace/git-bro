@@ -263,7 +263,8 @@ class HistoryState extends ConsumerState<History> {
     }
 
     select(rows[index]);
-    scroll.jumpTo(math.min(index * 36.0, scroll.position.maxScrollExtent));
+    final top = index * GraphGeometry.rowHeight;
+    scroll.jumpTo(math.min(top, scroll.position.maxScrollExtent));
   }
 
   Widget badge({
@@ -462,7 +463,7 @@ class HistoryState extends ConsumerState<History> {
 
               final list = ListView.builder(
                 controller: scroll,
-                itemExtent: 36,
+                itemExtent: GraphGeometry.rowHeight,
                 itemCount: rows.length + (next == null ? 0 : 1),
                 itemBuilder: (_, i) {
                   if (i == rows.length) {
@@ -475,6 +476,7 @@ class HistoryState extends ConsumerState<History> {
                   final row = rows[i];
                   final commit = row.commit;
                   final point = Revision.commit(widget.repo, commit);
+                  final selected = widget.selected == commit.id;
 
                   final title = Row(
                     children: [
@@ -509,7 +511,7 @@ class HistoryState extends ConsumerState<History> {
                     revision: point,
                     onDrop: widget.onDrop,
                     child: Material(
-                      color: widget.selected == commit.id ? edge : base,
+                      color: selected ? edge : base,
                       child: InkWell(
                         onTap: () => select(row),
                         onSecondaryTapUp: (event) =>
@@ -524,6 +526,7 @@ class HistoryState extends ConsumerState<History> {
                                 geometry: graph,
                                 scroll: horizontal,
                                 head: commit.id == widget.repo.head,
+                                selected: selected,
                                 child: title,
                               ),
                       ),
