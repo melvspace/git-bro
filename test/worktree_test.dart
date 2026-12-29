@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:git_bro/preferences.dart';
 import 'package:git_bro/repository.dart';
 import 'package:git_bro/tabs.dart';
+import 'package:git_bro/worktree.dart';
 
 import 'workflows_test.dart' show fixture;
 
@@ -54,4 +55,44 @@ void main() {
       expect(await mainFile.readAsString(), 'main edit\n');
     },
   );
+
+  test(
+    'locates occupied branches created after a snapshot and switches free ones',
+    () async {
+      final git = await fixture();
+      final dir = await Directory.systemTemp.createTemp('trees ');
+      addTearDown(() => dir.delete(recursive: true));
+      await git.run(['branch', 'occupied']);
+      await git.run(['branch', 'free']);
+      final repo = await Repository.open(git.root);
+      expect(repo.checkoutFor('refs/heads/occupied'), isNull);
+      await git.run(['worktree', 'add', '${dir.path}/linked copy', 'occupied']);
+      final owner = await repo.switchOrLocate('refs/heads/occupied');
+
+      expect(owner!.label, 'occupied');
+      expect(
+        owner.path,
+        await Directory('${dir.path}/linked copy').resolveSymbolicLinks(),
+      );
+      expect((await Repository.open(git.root)).branch, 'main');
+      expect(await repo.switchOrLocate('refs/heads/free'), isNull);
+      expect((await Repository.open(git.root)).branch, 'free');
+      expect((await Repository.open(owner.path)).branch, 'occupied');
+    },
+  );
+
+  test('worktree parser retains unusual paths and detached, locked and stale states', () {
+    final trees = Worktree.parse(
+      'worktree /bare.git\x00bare\x00\x00'
+      'worktree /a\nb c\x00HEAD 0123456789\x00detached\x00locked reason\x00\x00'
+      'worktree /other\x00HEAD 1234567890\x00branch refs/heads/foo/bar\x00prunable missing\x00\x00',
+    );
+
+    expect(trees, hasLength(2));
+    expect(trees.first.path, '/a\nb c');
+    expect(trees.first.label, 'Detached 01234567');
+    expect(trees.first.locked, isTrue);
+    expect(trees.last.label, 'foo/bar');
+    expect(trees.last.prunable, isTrue);
+  });
 }

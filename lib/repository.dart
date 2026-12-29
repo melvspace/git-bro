@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
 import 'patch.dart';
+import 'worktree.dart';
 
 final repositoryProvider = FutureProvider.autoDispose
     .family<Repository, (String, int)>((ref, key) async {
@@ -97,6 +98,42 @@ class Git {
     return size > limit
         ? null
         : utf8.decode(result.takeBytes(), allowMalformed: true);
+  }
+
+  Future<List<Worktree>> listWorktrees() async {
+    final data = await run(['worktree', 'list', '--porcelain', '-z']);
+
+    return Worktree.parse(data);
+  }
+
+  // Never force a second checkout of an occupied branch. Recheck at switch
+  // time because a worktree may have been created since the last refresh.
+  Future<Worktree?> switchOrLocate(String ref) async {
+    const prefix = 'refs/heads/';
+
+    if (!ref.startsWith(prefix)) throw const GitError('Select a local branch.');
+
+    Future<Worktree?> owner() async {
+      final worktrees = await listWorktrees();
+
+      return worktrees.where((tree) => tree.ref == ref).firstOrNull;
+    }
+
+    final existing = await owner();
+
+    if (existing != null) return existing;
+
+    try {
+      await run(['switch', '--no-guess', '--', ref.substring(prefix.length)]);
+    } on GitError {
+      final checkout = await owner();
+
+      if (checkout != null) return checkout;
+
+      rethrow;
+    }
+
+    return null;
   }
 
   Future<String> diff(Change change) async {
@@ -320,6 +357,17 @@ class Repository extends Git {
   bool upstreamGone = false;
   String? head;
   final remotes = <String>[];
+  late final List<Worktree> worktrees;
+
+  Worktree? checkoutFor(String ref) =>
+      worktrees.where((tree) => tree.ref == ref).firstOrNull;
+
+  List<String> trackingBranches(String remoteRef) => [
+    for (final entry in tracking.entries)
+      if ('refs/remotes/${entry.value.remote}/${entry.value.branch}' ==
+          remoteRef)
+        entry.key,
+  ];
 
   String? get currentRef =>
       branch == 'Detached HEAD' ? null : 'refs/heads/$branch';
@@ -364,6 +412,9 @@ class Repository extends Git {
         repo.remotes.sort((a, b) => b.length.compareTo(a.length));
       }),
       repo._readRefs(),
+      repo.listWorktrees().then((items) {
+        repo.worktrees = items;
+      }),
     ]);
 
     return repo;
