@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 
 import 'preferences.dart';
 import 'repository.dart';
+import 'repository_drop.dart';
 import 'scale.dart';
 import 'style.dart';
 import 'tabs.dart';
@@ -165,7 +166,7 @@ class _DesktopState extends ConsumerState<Desktop> {
       }
 
       final root = (await git.run(['rev-parse', '--show-toplevel']))
-          .trimRight();
+          .replaceFirst(RegExp(r'\r?\n$'), '');
 
       if (!mounted) return;
 
@@ -238,75 +239,78 @@ class _DesktopState extends ConsumerState<Desktop> {
               close(path),
       },
       child: Scaffold(
-        body: Focus(
-          autofocus: true,
-          child: Column(
-            children: [
-              SizedBox(
-                height: 42,
-                child: Row(
-                  children: [
-                    TextButton.icon(
-                      onPressed: () => select(null),
-                      icon: const Icon(
-                        Icons.account_tree_rounded,
-                        color: accent,
-                      ),
-                      label: const Text(
-                        'Git Bro',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    vertical,
-                    Expanded(
-                      child: RepositoryTabs(
-                        paths: List.of(tabs),
-                        active: path,
-                        onSelect: select,
-                        onClose: close,
-                        onMove: (from, to) =>
-                            setState(() => session.move(from, to)),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'New tab',
-                      onPressed: () => select(null),
-                      icon: const Icon(Icons.add, size: 18),
-                    ),
-                    const ScaleMenu(),
-                    if (MediaQuery.sizeOf(context).width > 650) ...[
-                      action('Open', Icons.folder_open, open),
-                      action('Clone', Icons.download_outlined, clone),
-                    ],
-                    const SizedBox(width: 8),
-                  ],
-                ),
-              ),
-              if (busy)
-                const LinearProgressIndicator(minHeight: 2)
-              else
-                divider,
-              Expanded(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (path == null || !visited.contains(path)) home(),
-                    for (final tab in visited)
-                      Offstage(
-                        key: ValueKey(tab),
-                        offstage: tab != path,
-                        child: TickerMode(
-                          enabled: path == tab,
-                          child: ExcludeFocus(
-                            excluding: path != tab,
-                            child: Workspace(path: tab, active: path == tab),
-                          ),
+        body: RepositoryDrop(
+          open: open,
+          child: Focus(
+            autofocus: true,
+            child: Column(
+              children: [
+                SizedBox(
+                  height: 42,
+                  child: Row(
+                    children: [
+                      TextButton.icon(
+                        onPressed: () => select(null),
+                        icon: const Icon(
+                          Icons.account_tree_rounded,
+                          color: accent,
+                        ),
+                        label: const Text(
+                          'Git Bro',
+                          style: TextStyle(fontWeight: FontWeight.bold),
                         ),
                       ),
-                  ],
+                      vertical,
+                      Expanded(
+                        child: RepositoryTabs(
+                          paths: List.of(tabs),
+                          active: path,
+                          onSelect: select,
+                          onClose: close,
+                          onMove: (from, to) =>
+                              setState(() => session.move(from, to)),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'New tab',
+                        onPressed: () => select(null),
+                        icon: const Icon(Icons.add, size: 18),
+                      ),
+                      const ScaleMenu(),
+                      if (MediaQuery.sizeOf(context).width > 650) ...[
+                        action('Open', Icons.folder_open, open),
+                        action('Clone', Icons.download_outlined, clone),
+                      ],
+                      const SizedBox(width: 8),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                if (busy)
+                  const LinearProgressIndicator(minHeight: 2)
+                else
+                  divider,
+                Expanded(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (path == null || !visited.contains(path)) home(),
+                      for (final tab in visited)
+                        Offstage(
+                          key: ValueKey(tab),
+                          offstage: tab != path,
+                          child: TickerMode(
+                            enabled: path == tab,
+                            child: ExcludeFocus(
+                              excluding: path != tab,
+                              child: Workspace(path: tab, active: path == tab),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -350,6 +354,11 @@ class _DesktopState extends ConsumerState<Desktop> {
                   label: const Text('Clone repository'),
                 ),
               ],
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              'Or drop a repository folder anywhere in this window.',
+              style: TextStyle(color: muted),
             ),
             const SizedBox(height: 26),
             divider,
