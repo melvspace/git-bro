@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:headless/ui_kit.dart';
 
 import 'repository.dart';
@@ -91,33 +93,128 @@ List<GraphRow> layout(
 }
 
 class GraphGeometry {
-  const GraphGeometry._(this.width, this.spacing);
+  const GraphGeometry._({
+    required this.width,
+    required this.contentWidth,
+    required this.spacing,
+  });
+
+  static const margin = 20.0;
 
   factory GraphGeometry.fit(
     int lanes,
     double available, {
     double pixelRatio = 1,
   }) {
-    const pitch = 28.0;
+    // ScaleViewport already includes UI zoom in the pixel ratio. Snap the
+    // pitch once, independently of the pane width and loaded history.
+    final spacing = (28 * pixelRatio).round() / pixelRatio;
     final span = math.max(0, lanes - 1);
-    final budget = math.min(272.0, available * 0.30);
-    final width = math.min(40.0 + pitch * span, budget);
-    final step = span == 0 ? pitch : math.max(0.0, width - 40) / span;
-    final pixels = step * pixelRatio;
-    final spacing = pixels < 1 ? step : pixels.floor() / pixelRatio;
+    final budget = math.min(272.0, available * 0.40);
+    final capacity = ((budget - 2 * margin) / spacing).round();
+    final visibleSpan = capacity.clamp(0, span);
 
-    return GraphGeometry._(width, spacing);
+    return GraphGeometry._(
+      width: math.min(available, 2 * margin + spacing * visibleSpan),
+      contentWidth: 2 * margin + spacing * span,
+      spacing: spacing,
+    );
   }
 
-  final double width, spacing;
+  final double width, contentWidth, spacing;
 
-  double center(int lane) => math.min(width / 2, 20.0) + spacing * lane;
+  double get maxOffset => contentWidth - width;
+  double get gutter => math.min(34.0, width / 3);
 
-  double radius(GraphRow row, {required bool head}) {
-    final limit = row.merge ? 6.2 : 12.0;
-    final gap = head ? 6.0 : 3.0;
+  double center(int lane) => margin + spacing * lane;
 
-    return (spacing - gap).clamp(3.0, limit);
+  double left(double offset) => offset > 0 ? gutter : 0;
+  double right(double offset) => offset < maxOffset ? width - gutter : width;
+
+  bool isVisible(int lane, double offset) {
+    final x = center(lane) - offset;
+
+    return x >= left(offset) && x <= right(offset);
+  }
+}
+
+// The scrollbar supplies one offset to the painters in the vertical list.
+// The subjects, badges and row hit targets stay stationary.
+class GraphViewport extends StatelessWidget {
+  const GraphViewport({
+    super.key,
+    required this.geometry,
+    required this.controller,
+    required this.child,
+  });
+
+  final GraphGeometry? geometry;
+  final ScrollController controller;
+  final Widget child;
+
+  bool _overGraph(Offset point) =>
+      controller.hasClients && point.dx < controller.position.viewportDimension;
+
+  void _pan(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || !_overGraph(event.localPosition)) {
+      return;
+    }
+
+    final delta = event.scrollDelta;
+    final shift = HardwareKeyboard.instance.isShiftPressed;
+
+    if (!shift && delta.dx.abs() <= delta.dy.abs()) return;
+
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      controller.position.pointerScroll(shift ? delta.dy : delta.dx);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final graph = geometry;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Listener(
+            onPointerSignal: _pan,
+            onPointerPanZoomUpdate: (event) {
+              final delta = event.localPanDelta;
+
+              if (_overGraph(event.localPosition) &&
+                  delta.dx.abs() > delta.dy.abs()) {
+                controller.position.pointerScroll(-delta.dx);
+              }
+            },
+            child: child,
+          ),
+        ),
+        if (graph != null && graph.maxOffset > 0)
+          SizedBox(
+            width: graph.width,
+            height: 12,
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context).copyWith(
+                scrollbars: false,
+              ),
+              child: Scrollbar(
+                controller: controller,
+                thumbVisibility: true,
+                interactive: true,
+                thickness: 8,
+                child: SingleChildScrollView(
+                  controller: controller,
+                  scrollDirection: Axis.horizontal,
+                  physics: const ClampingScrollPhysics(),
+                  child: SizedBox(width: graph.contentWidth),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 }
 
@@ -142,22 +239,39 @@ class CommitGraph extends StatelessWidget {
     required this.geometry,
     required this.head,
     required this.child,
+    this.scroll,
   });
 
   final GraphRow row;
   final GraphGeometry geometry;
   final bool head;
   final Widget child;
+  final ScrollController? scroll;
 
   @override
   Widget build(BuildContext context) {
+    final controller = scroll;
+
+    if (controller == null || geometry.maxOffset == 0) return _buildAt(0);
+
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (_, _) => _buildAt(
+        controller.hasClients
+            ? controller.offset.clamp(0.0, geometry.maxOffset)
+            : 0,
+      ),
+    );
+  }
+
+  Widget _buildAt(double offset) {
     final painter = GraphPainter(
       row: row,
       geometry: geometry,
       head: head,
+      offset: offset,
     );
     final radius = painter.radius;
-    final center = geometry.center(row.lane);
 
     return CustomPaint(
       painter: painter,
@@ -166,7 +280,7 @@ class CommitGraph extends StatelessWidget {
         children: [
           if (painter.showInitials)
             Positioned(
-              left: center - radius + 1,
+              left: painter.marker - radius + 1,
               width: 2 * (radius - 1),
               top: 0,
               bottom: 0,
@@ -177,8 +291,8 @@ class CommitGraph extends StatelessWidget {
                     authorInitials(row.commit.author),
                     semanticsLabel: row.commit.author,
                     maxLines: 1,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: painter.pinned ? muted : Colors.white,
                       fontSize: 10,
                       height: 1,
                       fontWeight: FontWeight.w700,
@@ -202,22 +316,42 @@ class GraphPainter extends CustomPainter {
     required this.row,
     required this.geometry,
     required this.head,
-  }) : radius = geometry.radius(row, head: head);
+    this.offset = 0,
+  });
 
   final GraphRow row;
   final GraphGeometry geometry;
   final bool head;
-  final double radius;
+  final double offset;
 
-  bool get showInitials => !row.merge && radius >= 8;
+  double get radius => row.merge ? 6.2 : 12;
+  bool get showInitials => !row.merge;
+  bool get pinned => !geometry.isVisible(row.lane, offset);
+
+  // Offscreen commits keep a marker at the edge, separate from visible tracks.
+  double get marker {
+    final x = geometry.center(row.lane) - offset;
+
+    if (!pinned) return x;
+
+    final inset = geometry.gutter / 2;
+
+    return x < geometry.left(offset) ? inset : geometry.width - inset;
+  }
 
   Color laneColor(int index) => chartColors[index % chartColors.length];
 
   @override
   void paint(Canvas canvas, Size size) {
     final middle = size.height / 2;
-    final center = Offset(geometry.center(row.lane), middle);
-    final color = laneColor(row.lane);
+    final center = Offset(marker, middle);
+    final color = pinned
+        ? Color.lerp(
+            base,
+            laneColor(row.lane),
+            0.6,
+          )!
+        : laneColor(row.lane);
     final pen = Paint()..color = color.withValues(alpha: 0.073);
     canvas.drawRect(
       Rect.fromLTRB(
@@ -230,12 +364,22 @@ class GraphPainter extends CustomPainter {
     );
     pen
       ..style = PaintingStyle.stroke
-      ..strokeWidth = geometry.spacing < 9 ? 1.5 : 2;
+      ..strokeWidth = 2;
 
     // Extend strokes through the clip for fractional zoom, keeping them
     // inside this row so they cannot paint over a neighbour's drop outline.
     canvas.save();
-    canvas.clipRect(Offset.zero & size, doAntiAlias: false);
+    canvas.clipRect(
+      Rect.fromLTRB(
+        geometry.left(offset),
+        0,
+        geometry.right(offset),
+        size.height,
+      ),
+      doAntiAlias: false,
+    );
+    canvas.translate(-offset, 0);
+    final node = Offset(geometry.center(row.lane), middle);
     const top = -1.0;
     final bottom = size.height + 1;
 
@@ -245,7 +389,7 @@ class GraphPainter extends CustomPainter {
 
       if (lane == row.lane) {
         canvas.drawLine(
-          center,
+          node,
           Offset(x, end),
           pen,
         );
@@ -253,10 +397,10 @@ class GraphPainter extends CustomPainter {
         return;
       }
 
-      final bend = math.min(9.0, (x - center.dx).abs() * 0.48);
+      final bend = math.min(9.0, (x - node.dx).abs() * 0.48);
       final path = Path()
-        ..moveTo(center.dx, middle)
-        ..lineTo(x + (center.dx - x).sign * bend, middle)
+        ..moveTo(node.dx, middle)
+        ..lineTo(x + (node.dx - x).sign * bend, middle)
         ..quadraticBezierTo(
           x,
           middle,
@@ -346,7 +490,8 @@ class GraphPainter extends CustomPainter {
   bool shouldRepaint(GraphPainter oldDelegate) =>
       oldDelegate.row != row ||
       oldDelegate.head != head ||
+      oldDelegate.offset != offset ||
       oldDelegate.geometry.spacing != geometry.spacing ||
       oldDelegate.geometry.width != geometry.width ||
-      oldDelegate.radius != radius;
+      oldDelegate.geometry.contentWidth != geometry.contentWidth;
 }

@@ -96,7 +96,27 @@ void main() {
     }
   });
 
-  testWidgets('avatar placement follows its lane and adapts to dense rows', (
+  test('narrow panes and more history do not compress the lanes', () {
+    for (final ratio in [0.7, 1.0, 1.25, 1.5, 1.8, 2.5]) {
+      final compact = GraphGeometry.fit(
+        9,
+        471,
+        pixelRatio: ratio,
+      );
+      final dense = GraphGeometry.fit(
+        40,
+        380,
+        pixelRatio: ratio,
+      );
+
+      expect(compact.spacing * ratio, closeTo(28 * ratio, 0.51));
+      expect(dense.spacing, compact.spacing);
+      expect(dense.width, lessThan(190));
+      expect(dense.maxOffset, greaterThan(0));
+    }
+  });
+
+  testWidgets('avatars follow their lane even in a dense graph', (
     tester,
   ) async {
     final rows = layout([
@@ -134,7 +154,7 @@ void main() {
     await render(rows.first, wide);
     expect(find.text('NJ'), findsNothing);
     await render(rows.last, GraphGeometry.fit(24, 380));
-    expect(find.text('NJ'), findsNothing);
+    expect(tester.getCenter(find.text('NJ')), avatar);
     expect(tester.takeException(), isNull);
   });
 

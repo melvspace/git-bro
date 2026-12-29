@@ -41,6 +41,7 @@ class History extends StatefulWidget {
 
 class HistoryState extends State<History> {
   final scroll = ScrollController();
+  final horizontal = ScrollController(keepScrollOffset: false);
   final query = TextEditingController();
   final rows = <GraphRow>[];
   final tags = <String, List<String>>{};
@@ -309,6 +310,7 @@ class HistoryState extends State<History> {
     debounce?.cancel();
     query.dispose();
     scroll.dispose();
+    horizontal.dispose();
     super.dispose();
   }
 
@@ -375,7 +377,11 @@ class HistoryState extends State<History> {
                     )
                   : null;
 
-              return ListView.builder(
+              final contentWidth = box.maxWidth - (graph?.width ?? 12);
+              final showAuthor = contentWidth >= 460;
+              final showDate = contentWidth >= 300;
+
+              final list = ListView.builder(
                 controller: scroll,
                 itemExtent: 36,
                 itemCount: rows.length + (next == null ? 0 : 1),
@@ -394,7 +400,7 @@ class HistoryState extends State<History> {
                   final title = Row(
                     children: [
                       Expanded(child: commitTitle(commit)),
-                      if (box.maxWidth > 520)
+                      if (showAuthor)
                         Container(
                           width: 110,
                           padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -408,9 +414,9 @@ class HistoryState extends State<History> {
                             ),
                           ),
                         )
-                      else if (box.maxWidth > 390)
+                      else if (showDate)
                         const SizedBox(width: 10),
-                      if (box.maxWidth > 390)
+                      if (showDate)
                         Text(
                           commit.date,
                           style: mono.copyWith(color: muted),
@@ -437,6 +443,7 @@ class HistoryState extends State<History> {
                             : CommitGraph(
                                 row: row,
                                 geometry: graph,
+                                scroll: horizontal,
                                 head: commit.id == widget.repo.head,
                                 child: title,
                               ),
@@ -444,6 +451,12 @@ class HistoryState extends State<History> {
                     ),
                   );
                 },
+              );
+
+              return GraphViewport(
+                geometry: graph,
+                controller: horizontal,
+                child: list,
               );
             },
           ),
