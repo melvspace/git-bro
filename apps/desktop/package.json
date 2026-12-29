@@ -1,0 +1,23 @@
+{
+  "name": "@git-bro/desktop",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/main.js",
+  "scripts": {
+    "dev": "tsx src/dev.ts",
+    "build": "esbuild src/main.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/main.js && esbuild src/preload.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist/preload.cjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "pnpm --filter @git-bro/contracts build && pnpm --filter @git-bro/server build && pnpm --filter @git-bro/web build && pnpm build && electron .",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@git-bro/contracts": "workspace:*",
+    "@git-bro/server": "workspace:*"
+  },
+  "devDependencies": {
+    "electron": "^35.2.1",
+    "esbuild": "^0.25.4",
+    "tsx": "^4.19.3"
+  }
+}

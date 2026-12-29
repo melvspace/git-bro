@@ -1,0 +1,27 @@
+{
+  "name": "@git-bro/server",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@git-bro/contracts": "workspace:*",
+    "effect": "^3.15.2"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.3"
+  }
+}

@@ -33,6 +33,15 @@ coverage/
 app.*.symbols
 app.*.map.json
 
+# Node / TypeScript / Electron / Vite
+node_modules/
+dist/
+dist-electron/
+out/
+release/
+.vite/
+*.tsbuildinfo
+
 # Local configuration and signing material
 .env
 .env.*
