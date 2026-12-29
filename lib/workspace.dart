@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'changes.dart';
 import 'diff.dart';
 import 'history.dart';
+import 'refs.dart';
 import 'repository.dart';
 import 'style.dart';
 
@@ -200,67 +201,23 @@ class _WorkspaceState extends ConsumerState<Workspace> {
     });
   }
 
-  Widget sidebar(Repository repo) => ColoredBox(
-    color: panel,
-    child: ListView(
-      children: [
-        item(
-          title: 'Changes',
-          icon: Icons.edit_note,
-          active: selected == null,
-          color: accent,
-          onTap: () => pick(null),
-          trailing: Text('${repo.tree.count}', style: mono),
-        ),
-        divider,
-        for (final (prefix, title, icon) in [
-          ('refs/heads/', 'Local branches', Icons.account_tree_outlined),
-          ('refs/remotes/', 'Remotes', Icons.cloud_outlined),
-          ('refs/tags/', 'Tags', Icons.sell_outlined),
-        ]) ...[
-          label(title),
-          for (final ref in repo.refs.keys.where((s) => s.startsWith(prefix)))
-            item(
-              title: ref.substring(prefix.length),
-              icon: icon,
-              color: ref == 'refs/heads/${repo.branch}' ? green : muted,
-              active: ref == 'refs/heads/${repo.branch}',
-              onTap: () {
-                if (history.currentState?.reveal(repo.refs[ref]!) != true) {
-                  notice(
-                    context,
-                    'Commit outside loaded history. Load older commits to reveal it.',
-                  );
-                }
-              },
-              onMenu: () => refsMenu(repo, ref),
-              trailing: IconButton(
-                tooltip: 'Ref actions',
-                onPressed: () => refsMenu(repo, ref),
-                icon: const Icon(Icons.more_horiz, size: 16),
-              ),
-            ),
-        ],
-        label('Stashes'),
-        for (final stash in repo.stashes.entries)
-          item(
-            title: stash.value,
-            icon: Icons.inventory_2_outlined,
-            onTap: () => menu(stash.value, {
-              'View changes': () => view(
-                stash.key,
-                git.run(['stash', 'show', '-p', '-u', stash.key]),
-              ),
-              for (final command in ['apply', 'pop', 'drop'])
-                'Stash $command': () => execute([
-                  'stash',
-                  command,
-                  stash.key,
-                ], confirm: '$command ${stash.key}?'),
-            }),
-          ),
-      ],
-    ),
+  Widget sidebar(Repository repo) => ReferencePanel(
+    repo: repo,
+    onChanges: () => pick(null),
+    changesSelected: selected == null,
+    onMenu: (ref) => refsMenu(repo, ref),
+    onRef: (ref) {
+      if (history.currentState?.reveal(repo.refs[ref]!) != true) {
+        notice(context, 'Load older commits to reveal this reference.');
+      }
+    },
+    onStash: (stash) => menu(repo.stashes[stash]!, {
+      'View changes': () =>
+          view(stash, git.run(['stash', 'show', '-p', '-u', stash])),
+      for (final command in ['apply', 'pop', 'drop'])
+        'Stash $command': () =>
+            execute(['stash', command, stash], confirm: '$command $stash?'),
+    }),
   );
 
   Future<void> view(

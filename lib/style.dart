@@ -13,17 +13,16 @@ const mono = TextStyle(fontFamily: 'monospace', fontSize: 12);
 const divider = Divider(height: 1);
 const vertical = VerticalDivider(width: 1);
 
+const sectionStyle = TextStyle(
+  fontSize: 11,
+  letterSpacing: 0.8,
+  fontWeight: FontWeight.w700,
+  color: muted,
+);
+
 Widget label(String value) => Padding(
   padding: const EdgeInsets.fromLTRB(14, 16, 10, 8),
-  child: Text(
-    value.toUpperCase(),
-    style: const TextStyle(
-      fontSize: 11,
-      letterSpacing: 1,
-      fontWeight: FontWeight.w700,
-      color: muted,
-    ),
-  ),
+  child: Text(value.toUpperCase(), style: sectionStyle),
 );
 
 Widget action(String text, IconData icon, VoidCallback? onTap) =>
