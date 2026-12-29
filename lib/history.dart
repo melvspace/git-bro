@@ -46,6 +46,7 @@ class HistoryState extends State<History> {
   final rows = <GraphRow>[];
   final tags = <String, List<String>>{};
   int lanes = 1;
+  GraphGeometry? _geometry;
   int? next;
   String? scope;
   Timer? debounce;
@@ -160,7 +161,7 @@ class HistoryState extends State<History> {
       setState(() => append(page));
 
       if (selectTip && page.commits.isNotEmpty) {
-        widget.onSelect(page.commits.first);
+        select(rows.first);
       }
     } catch (e) {
       if (!mounted || token != generation) return;
@@ -187,6 +188,27 @@ class HistoryState extends State<History> {
     setState(reset);
   }
 
+  void select(GraphRow row) {
+    widget.onSelect(row.commit);
+
+    // Opening details can resize the graph. Use its final dimensions.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final graph = _geometry;
+
+      if (!mounted || graph == null || !horizontal.hasClients) return;
+
+      final target = graph.reveal(row.lane, horizontal.offset);
+
+      if (target != horizontal.offset) {
+        horizontal.animateTo(
+          target,
+          duration: const Duration(milliseconds: 150),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
   void showRef(String? ref) {
     if (scroll.hasClients) scroll.jumpTo(0);
 
@@ -206,13 +228,13 @@ class HistoryState extends State<History> {
       return;
     }
 
-    widget.onSelect(rows[index].commit);
+    select(rows[index]);
     scroll.jumpTo(math.min(index * 36.0, scroll.position.maxScrollExtent));
   }
 
   Widget badge({
     required String ref,
-    required Commit commit,
+    required GraphRow row,
     required double maxWidth,
   }) {
     final point = Revision.ref(widget.repo, ref);
@@ -226,7 +248,7 @@ class HistoryState extends State<History> {
         revision: point,
         onDrop: widget.onDrop,
         child: InkWell(
-          onTap: () => widget.onSelect(commit),
+          onTap: () => select(row),
           onDoubleTap: point.tag ? null : () => widget.onBranch(ref),
           onSecondaryTapUp: (event) =>
               widget.onRefMenu(ref, event.globalPosition),
@@ -241,7 +263,8 @@ class HistoryState extends State<History> {
     );
   }
 
-  Widget commitTitle(Commit commit) {
+  Widget commitTitle(GraphRow row) {
+    final commit = row.commit;
     final subject = Text(
       commit.subject,
       maxLines: 1,
@@ -270,14 +293,14 @@ class HistoryState extends State<History> {
                 children: [
                   badge(
                     ref: refs.first,
-                    commit: commit,
+                    row: row,
                     maxWidth: limit,
                   ),
                   if (count == 2)
                     Flexible(
                       child: badge(
                         ref: refs[1],
-                        commit: commit,
+                        row: row,
                         maxWidth: 166,
                       ),
                     ),
@@ -376,6 +399,7 @@ class HistoryState extends State<History> {
                       pixelRatio: MediaQuery.devicePixelRatioOf(context),
                     )
                   : null;
+              _geometry = graph;
 
               final contentWidth = box.maxWidth - (graph?.width ?? 12);
               final showAuthor = contentWidth >= 460;
@@ -399,7 +423,7 @@ class HistoryState extends State<History> {
 
                   final title = Row(
                     children: [
-                      Expanded(child: commitTitle(commit)),
+                      Expanded(child: commitTitle(row)),
                       if (showAuthor)
                         Container(
                           width: 110,
@@ -432,7 +456,7 @@ class HistoryState extends State<History> {
                     child: Material(
                       color: widget.selected == commit.id ? edge : base,
                       child: InkWell(
-                        onTap: () => widget.onSelect(commit),
+                        onTap: () => select(row),
                         onSecondaryTapUp: (event) =>
                             widget.onMenu(commit, event.globalPosition),
                         child: graph == null

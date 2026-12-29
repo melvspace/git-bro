@@ -113,6 +113,14 @@ void main() {
       expect(dense.spacing, compact.spacing);
       expect(dense.width, lessThan(190));
       expect(dense.maxOffset, greaterThan(0));
+      expect(dense.reveal(1, 0), 0);
+
+      for (var lane = 0; lane < 40; lane++) {
+        final offset = dense.reveal(lane, 0);
+        expect(dense.isVisible(lane, offset), isTrue);
+        expect(dense.reveal(lane, offset), offset);
+        expect(dense.reveal(0, offset), 0);
+      }
     }
   });
 

@@ -1,3 +1,6 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_bro/history.dart';
 import 'package:git_bro/repository.dart';
@@ -6,6 +9,90 @@ import 'revisions_test.dart' show diverged;
 import 'git_fixture.dart';
 
 void main() {
+  testWidgets('pan lanes independently and reveal an offscreen commit', (
+    tester,
+  ) async {
+    final repo = (await tester.runAsync(diverged))!;
+    final search = FocusNode();
+    addTearDown(search.dispose);
+    Commit? selected;
+
+    repo.commits
+      ..clear()
+      ..addAll([
+        for (var i = 0; i < 9; i++)
+          Commit([
+            'commit-$i',
+            'parent-$i',
+            'Author $i',
+            '2026-10-10',
+            'Row $i',
+          ]),
+      ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 471,
+            child: History(
+              repo: repo,
+              selected: null,
+              search: search,
+              onSelect: (commit) => selected = commit,
+              onMenu: (_, _) {},
+              onRefMenu: (_, _) {},
+              onBranch: (_) {},
+              onDrop: (_, _, _) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final state = tester.state<HistoryState>(find.byType(History));
+    final title = find.text('Row 0');
+    final origin = tester.getTopLeft(title);
+    final first = find.text('A0');
+    final last = find.text('A8');
+    final bar = find.byType(SingleChildScrollView);
+    expect(tester.getCenter(last).dx, lessThan(origin.dx));
+
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    expect(selected, repo.commits.last);
+    expect(state.horizontal.position.extentAfter, 0);
+    expect(tester.getTopLeft(title), origin);
+
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    expect(selected, repo.commits.first);
+    expect(state.horizontal.offset, 0);
+
+    await tester.dragFrom(
+      tester.getBottomLeft(bar) + const Offset(30, -4),
+      const Offset(70, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(state.horizontal.offset, greaterThan(0));
+    expect(tester.getTopLeft(title), origin);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: tester.getCenter(first),
+        scrollDelta: const Offset(0, -200),
+      ),
+    );
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expect(state.horizontal.offset, 0);
+    expect(state.scroll.offset, 0);
+    expect(tester.takeException(), isNull);
+  });
+
   test('a moving branch cannot shift a page or disrupt a search', () async {
     final git = await fixture();
 

@@ -136,6 +136,16 @@ class GraphGeometry {
 
     return x >= left(offset) && x <= right(offset);
   }
+
+  double reveal(int lane, double offset) {
+    if (isVisible(lane, offset)) return offset;
+
+    final inset = math.min(width / 2, margin + spacing);
+    final x = center(lane);
+    final target = x - offset < left(offset) ? inset : width - inset;
+
+    return (x - target).clamp(0.0, maxOffset);
+  }
 }
 
 // The scrollbar supplies one offset to the painters in the vertical list.
