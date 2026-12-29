@@ -156,11 +156,13 @@ class SplitHandle extends StatefulWidget {
     required this.axis,
     required this.onDrag,
     required this.onReset,
+    this.onEnd,
   });
 
   final Axis axis;
   final ValueChanged<double> onDrag;
   final VoidCallback onReset;
+  final VoidCallback? onEnd;
 
   @override
   State<SplitHandle> createState() => _SplitHandleState();
@@ -182,6 +184,7 @@ class _SplitHandleState extends State<SplitHandle> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onDoubleTap: widget.onReset,
+        onPanEnd: (_) => widget.onEnd?.call(),
         onPanUpdate: (event) =>
             widget.onDrag(horizontal ? event.delta.dx : event.delta.dy),
         child: SizedBox(

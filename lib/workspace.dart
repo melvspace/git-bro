@@ -3,10 +3,13 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'changes.dart';
 import 'diff.dart';
 import 'history.dart';
+import 'panels.dart';
+import 'preferences.dart';
 import 'refs.dart';
 import 'repository.dart';
 import 'revision_drag.dart';
@@ -32,6 +35,8 @@ class _WorkspaceState extends ConsumerState<Workspace> {
   bool amend = false;
   Commit? selected;
   bool showRefs = true;
+  bool overlay = false;
+  late final prefs = ref.read(preferencesProvider);
   bool showDetails = true;
 
   late final git = Git(widget.path);
@@ -249,6 +254,7 @@ class _WorkspaceState extends ConsumerState<Workspace> {
   void pick(Commit? commit) {
     setState(() {
       selected = commit;
+      overlay = false;
       showDetails = true;
     });
   }
@@ -342,6 +348,8 @@ class _WorkspaceState extends ConsumerState<Workspace> {
       Expanded(
         child: ChangePanes(
           tree: repo.tree,
+          initialRatio: (prefs.integer('stageSplit') ?? 55) / 100,
+          onResize: (value) => prefs.save('stageSplit', (value * 100).round()),
           onMove: moveFiles,
           onView: (change) => view(
             change.path,
@@ -405,63 +413,184 @@ class _WorkspaceState extends ConsumerState<Workspace> {
     ],
   );
 
-  Widget toolbar(Repository repo) => SizedBox(
-    height: 46,
-    child: ListView(
-      scrollDirection: Axis.horizontal,
-      children: [
-        IconButton(
-          tooltip: 'Toggle references',
-          onPressed: () => setState(() => showRefs = !showRefs),
-          icon: const Icon(Icons.view_sidebar_outlined, size: 19),
-        ),
-        Center(
-          child: Text(
-            repo.branch,
-            style: const TextStyle(color: green, fontWeight: FontWeight.w600),
-          ),
-        ),
-        const SizedBox(width: 14),
-        vertical,
-        action('Fetch', Icons.sync, () => execute(['fetch', '--all'])),
-        action('Pull', Icons.south, () => execute(['pull', '--ff-only'])),
-        action(
-          'Push',
-          Icons.north,
-          () => execute([
-            'push',
-            if (repo.upstream == null) ...['-u', 'origin', 'HEAD'],
-          ], confirm: 'Push ${repo.branch} to ${repo.upstream ?? 'origin'}?'),
-        ),
-        vertical,
-        action('Branch', Icons.account_tree_outlined, () => named('branch')),
-        action('Tag', Icons.sell_outlined, () => named('tag')),
-        action('Stash', Icons.inventory_2_outlined, () async {
-          final text = await prompt(
-            context,
-            'Stash changes including untracked files',
-            field: 'Description',
-            confirm: 'Stash',
-          );
+  void toggleRefs() {
+    setState(() {
+      if (MediaQuery.sizeOf(context).width < WorkspacePanels.compact) {
+        overlay = !overlay;
+      } else {
+        showRefs = !showRefs;
+      }
+    });
+  }
 
-          if (text != null && mounted) {
-            await execute(['stash', 'push', '-u', '-m', text]);
-          }
-        }),
-        vertical,
-        action('Changes', Icons.edit_note, () => pick(null)),
-        IconButton(
-          tooltip: 'Refresh (F5)',
-          onPressed: refresh,
-          icon: const Icon(Icons.refresh, size: 18),
-        ),
-        IconButton(
-          tooltip: 'Toggle details',
-          onPressed: () => setState(() => showDetails = !showDetails),
-          icon: const Icon(Icons.vertical_split_outlined, size: 18),
-        ),
-      ],
-    ),
+  void focusSearch() {
+    setState(() {
+      overlay = false;
+
+      if (MediaQuery.sizeOf(context).width < WorkspacePanels.single) {
+        showDetails = false;
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) search.requestFocus();
+    });
+  }
+
+  Future<void> stash() async {
+    final text = await prompt(
+      context,
+      'Stash changes including untracked files',
+      field: 'Description',
+      confirm: 'Stash',
+    );
+
+    if (text != null && mounted) {
+      await execute(['stash', 'push', '-u', '-m', text]);
+    }
+  }
+
+  Widget toolbar(Repository repo) {
+    final width = MediaQuery.sizeOf(context).width;
+    final compact = width < 910;
+    final single = width < WorkspacePanels.single;
+
+    Widget tool(String text, IconData icon, VoidCallback? callback) {
+      if (compact) {
+        return IconButton(
+          tooltip: text,
+          onPressed: callback,
+          icon: Icon(icon, size: 17),
+        );
+      }
+
+      return action(text, icon, callback);
+    }
+
+    return SizedBox(
+      height: 44,
+      child: Row(
+        children: [
+          TapRegion(
+            groupId: WorkspacePanels,
+            child: IconButton(
+              tooltip: 'Toggle references',
+              onPressed: toggleRefs,
+              icon: const Icon(LucideIcons.panelLeft, size: 17),
+            ),
+          ),
+          if (width > 540)
+            Container(
+              constraints: BoxConstraints(maxWidth: width * 0.17),
+              padding: const EdgeInsets.only(right: 14),
+              child: Tooltip(
+                message: repo.branch,
+                child: Text(
+                  repo.branch,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: green,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          vertical,
+          Expanded(
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                tool(
+                  'Fetch',
+                  LucideIcons.cloudDownload,
+                  repo.remotes.isEmpty
+                      ? null
+                      : () => execute(['fetch', '--all']),
+                ),
+                tool(
+                  'Pull',
+                  LucideIcons.arrowDown,
+                  repo.upstream == null
+                      ? null
+                      : () => execute(['pull', '--ff-only']),
+                ),
+                tool(
+                  'Push',
+                  LucideIcons.arrowUp,
+                  repo.remotes.isEmpty || repo.currentRef == null
+                      ? null
+                      : () => execute(
+                          [
+                            'push',
+                            if (repo.upstream == null) ...[
+                              '-u',
+                              'origin',
+                              'HEAD',
+                            ],
+                          ],
+                          confirm:
+                              'Push ${repo.branch} to ${repo.upstream ?? 'origin'}?',
+                        ),
+                ),
+                vertical,
+                tool(
+                  'Branch',
+                  LucideIcons.gitBranchPlus,
+                  () => named('branch'),
+                ),
+                tool('Tag', LucideIcons.tag, () => named('tag')),
+                tool(
+                  'Stash',
+                  LucideIcons.archive,
+                  repo.tree.count == 0 ? null : stash,
+                ),
+              ],
+            ),
+          ),
+          tool('Changes', LucideIcons.fileDiff, () => pick(null)),
+          IconButton(
+            tooltip: 'Refresh (F5)',
+            onPressed: refresh,
+            icon: const Icon(LucideIcons.refreshCw, size: 16),
+          ),
+          IconButton(
+            tooltip: single
+                ? (showDetails ? 'Show graph' : 'Show details')
+                : 'Toggle details',
+            onPressed: () => setState(() => showDetails = !showDetails),
+            icon: Icon(
+              single && showDetails
+                  ? LucideIcons.gitGraph
+                  : LucideIcons.panelRight,
+              size: 17,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget details(Repository repo) => ColoredBox(
+    color: panel,
+    child: selected != null
+        ? CommitDetails(
+            key: ValueKey(selected!.id),
+            commit: selected!,
+            git: git,
+            onClose: () => pick(null),
+            view: view,
+          )
+        : LayoutBuilder(
+            builder: (_, box) {
+              final minHeight = repo.tree.hasConflicts ? 451.0 : 338.0;
+
+              if (box.maxHeight >= minHeight) return changes(repo);
+
+              return SingleChildScrollView(
+                child: SizedBox(height: minHeight, child: changes(repo)),
+              );
+            },
+          ),
   );
 
   @override
@@ -490,7 +619,7 @@ class _WorkspaceState extends ConsumerState<Workspace> {
           LogicalKeyboardKey.keyF,
           meta: Platform.isMacOS,
           control: !Platform.isMacOS,
-        ): search.requestFocus,
+        ): focusSearch,
       },
       child: Focus(
         autofocus: widget.active,
@@ -504,61 +633,28 @@ class _WorkspaceState extends ConsumerState<Workspace> {
               else
                 divider,
               Expanded(
-                child: LayoutBuilder(
-                  builder: (_, box) {
-                    final narrow = box.maxWidth < 680;
-
-                    return Row(
-                      children: [
-                        if (showRefs && box.maxWidth >= 900) ...[
-                          SizedBox(width: 210, child: sidebar(repo)),
-                          vertical,
-                        ],
-                        Expanded(
-                          child: Offstage(
-                            offstage: narrow && showDetails,
-                            child: History(
-                              key: history,
-                              repo: repo,
-                              selected: selected?.id,
-                              onSelect: pick,
-                              onDrop: drop,
-                              onRefMenu: (ref) => refsMenu(repo, ref),
-                              search: search,
-                              onMenu: (commit) => menu(commit.subject, {
-                                'Copy commit hash': () => Clipboard.setData(
-                                  ClipboardData(text: commit.id),
-                                ),
-                                'Create branch here': () =>
-                                    named('branch', commit.id),
-                                'Tag commit': () => named('tag', commit.id),
-                              }),
-                            ),
-                          ),
-                        ),
-                        if (showDetails) ...[
-                          vertical,
-                          SizedBox(
-                            width: narrow
-                                ? box.maxWidth - 1
-                                : (box.maxWidth * 0.30).clamp(310, 520),
-                            child: ColoredBox(
-                              color: panel,
-                              child: selected == null
-                                  ? changes(repo)
-                                  : CommitDetails(
-                                      key: ValueKey(selected!.id),
-                                      commit: selected!,
-                                      git: git,
-                                      onClose: () => pick(null),
-                                      view: view,
-                                    ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    );
-                  },
+                child: WorkspacePanels(
+                  showRefs: showRefs,
+                  showDetails: showDetails,
+                  overlay: overlay,
+                  dismiss: () => setState(() => overlay = false),
+                  references: sidebar(repo),
+                  details: details(repo),
+                  graph: History(
+                    key: history,
+                    repo: repo,
+                    selected: selected?.id,
+                    onSelect: pick,
+                    onDrop: drop,
+                    onRefMenu: (ref) => refsMenu(repo, ref),
+                    search: search,
+                    onMenu: (commit) => menu(commit.subject, {
+                      'Copy commit hash': () =>
+                          Clipboard.setData(ClipboardData(text: commit.id)),
+                      'Create branch here': () => named('branch', commit.id),
+                      'Tag commit': () => named('tag', commit.id),
+                    }),
+                  ),
                 ),
               ),
               divider,
@@ -576,9 +672,13 @@ class _WorkspaceState extends ConsumerState<Workspace> {
                         style: const TextStyle(color: muted, fontSize: 11),
                       ),
                     ),
-                    Text(
-                      repo.upstream ?? repo.branch,
-                      style: const TextStyle(color: muted, fontSize: 11),
+                    Flexible(
+                      child: Text(
+                        repo.upstream ?? repo.branch,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: muted, fontSize: 11),
+                      ),
                     ),
                   ],
                 ),

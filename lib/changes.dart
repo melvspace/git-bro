@@ -11,11 +11,15 @@ class ChangePanes extends StatefulWidget {
   const ChangePanes({
     super.key,
     required this.tree,
+    this.initialRatio = 0.55,
+    this.onResize,
     required this.onView,
     required this.onMove,
   });
 
   final WorkingTree tree;
+  final double initialRatio;
+  final ValueChanged<double>? onResize;
   final ValueChanged<Change> onView;
   final ValueChanged<List<Change>> onMove;
 
@@ -24,7 +28,7 @@ class ChangePanes extends StatefulWidget {
 }
 
 class _ChangePanesState extends State<ChangePanes> {
-  double ratio = 0.55;
+  late double ratio = widget.initialRatio;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -52,7 +56,11 @@ class _ChangePanesState extends State<ChangePanes> {
                 ratio = (top + delta).clamp(min, height - min) / height;
               });
             },
-            onReset: () => setState(() => ratio = 0.55),
+            onEnd: () => widget.onResize?.call(ratio),
+            onReset: () {
+              setState(() => ratio = 0.55);
+              widget.onResize?.call(ratio);
+            },
           ),
           Expanded(child: pane(true)),
         ],
