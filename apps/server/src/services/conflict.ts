@@ -11,7 +11,7 @@ import {
   type Change,
   type ConflictSession,
   type Resolution,
-} from '@git-bro/contracts'
+} from '@git3/contracts'
 import { GitProcessService } from './git-process.js'
 
 export interface ConflictServiceApi {
@@ -175,7 +175,7 @@ export const ConflictServiceLive = Layer.effect(
         const outBytes = Buffer.from(hasBom ? `\uFEFF${resolvedText}` : resolvedText, 'utf8')
 
         const tempDir = yield* Effect.tryPromise({
-          try: () => fs.mkdtemp(path.join(path.dirname(filePath), '.git-bro-')),
+          try: () => fs.mkdtemp(path.join(path.dirname(filePath), '.git3-')),
           catch: (e) => new ConflictError({ message: String(e) }),
         })
 

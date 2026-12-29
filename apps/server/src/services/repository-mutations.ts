@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { GitError, Patch, buildPushCommand, type Change, type Worktree } from '@git-bro/contracts'
+import { GitError, Patch, buildPushCommand, type Change, type Worktree } from '@git3/contracts'
 import type { GitProcessServiceApi } from './git-process.js'
 import { getWorkingDiff } from './repository-diffs.js'
 import { listWorktrees, resolveRoot } from './repository-snapshot.js'

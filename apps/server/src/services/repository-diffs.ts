@@ -5,7 +5,7 @@ import {
   type Change,
   type CommitDetails,
   type FileStat,
-} from '@git-bro/contracts'
+} from '@git3/contracts'
 import type { GitProcessServiceApi } from './git-process.js'
 
 function showArgs(id: string): string[] {

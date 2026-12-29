@@ -7,7 +7,7 @@ import type {
   LogPage,
   RepositorySnapshot,
   Worktree,
-} from '@git-bro/contracts'
+} from '@git3/contracts'
 import { GitProcessService, type GitLogOptions } from './git-process.js'
 import * as diffs from './repository-diffs.js'
 import * as mutations from './repository-mutations.js'

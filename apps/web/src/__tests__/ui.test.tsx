@@ -1,4 +1,4 @@
-import { parseConflictDocument, type ConflictSession } from '@git-bro/contracts'
+import { parseConflictDocument, type ConflictSession } from '@git3/contracts'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ConflictPane } from '../features/conflict/ConflictPane'

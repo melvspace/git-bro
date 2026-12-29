@@ -2,7 +2,7 @@ import {
   applyConflictResolutions,
   type ConflictSession,
   type Resolution,
-} from '@git-bro/contracts'
+} from '@git3/contracts'
 import {
   ArrowLeft,
   ChevronLeft,

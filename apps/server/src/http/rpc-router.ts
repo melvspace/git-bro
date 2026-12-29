@@ -24,7 +24,7 @@ import {
   SwitchOrLocateRequest,
   ValidationError,
   WorkingDiffRequest,
-} from '@git-bro/contracts'
+} from '@git3/contracts'
 import { ConflictService } from '../services/conflict.js'
 import { FilesystemService } from '../services/filesystem.js'
 import { PreferencesService } from '../services/preferences.js'

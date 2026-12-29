@@ -9,7 +9,7 @@ import {
   type RepositorySnapshot,
   type Revision,
   type Worktree,
-} from '@git-bro/contracts'
+} from '@git3/contracts'
 import {
   Archive,
   ChevronDown,

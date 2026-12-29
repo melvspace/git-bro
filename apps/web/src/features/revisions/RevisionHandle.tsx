@@ -1,4 +1,4 @@
-import { revisionAccepts, type Revision } from '@git-bro/contracts'
+import { revisionAccepts, type Revision } from '@git3/contracts'
 import { useState, type ReactNode } from 'react'
 import { useDragStore } from './drag-store'
 

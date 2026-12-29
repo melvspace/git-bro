@@ -10,7 +10,7 @@ import {
   type RepositorySnapshot,
   type TrackingInfo,
   type Worktree,
-} from '@git-bro/contracts'
+} from '@git3/contracts'
 import type { GitProcessServiceApi } from './git-process.js'
 
 const OPERATION_MARKERS: ReadonlyArray<readonly [string, GitOperation]> = [

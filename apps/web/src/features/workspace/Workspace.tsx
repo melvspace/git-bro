@@ -1,4 +1,4 @@
-import type { Commit, RepositorySnapshot, RevisionAction, Worktree } from '@git-bro/contracts'
+import type { Commit, RepositorySnapshot, RevisionAction, Worktree } from '@git3/contracts'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'

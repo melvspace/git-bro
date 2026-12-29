@@ -1,4 +1,4 @@
-import type { Hunk, Patch } from '@git-bro/contracts'
+import type { Hunk, Patch } from '@git3/contracts'
 import { Square, SquareCheck } from 'lucide-react'
 import { hexAlpha, THEME_COLORS } from '../../utils/colors'
 

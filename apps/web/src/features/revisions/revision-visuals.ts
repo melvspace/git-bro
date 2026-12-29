@@ -1,4 +1,4 @@
-import type { Revision, RevisionAction, RevisionOperation } from '@git-bro/contracts'
+import type { Revision, RevisionAction, RevisionOperation } from '@git3/contracts'
 import {
   ArrowUpFromLine,
   Cherry,

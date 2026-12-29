@@ -1,5 +1,5 @@
 {
-  "name": "@git-bro/server",
+  "name": "@git3/server",
   "version": "0.2.0",
   "private": true,
   "type": "module",
@@ -18,7 +18,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@git-bro/contracts": "workspace:*",
+    "@git3/contracts": "workspace:*",
     "effect": "^3.15.2"
   },
   "devDependencies": {

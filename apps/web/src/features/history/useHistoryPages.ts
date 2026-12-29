@@ -5,7 +5,7 @@ import {
   type GraphRow,
   type LogPage,
   type RepositorySnapshot,
-} from '@git-bro/contracts'
+} from '@git3/contracts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 

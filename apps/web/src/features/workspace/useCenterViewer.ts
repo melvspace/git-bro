@@ -1,4 +1,4 @@
-import type { Change, ConflictSession, Resolution } from '@git-bro/contracts'
+import type { Change, ConflictSession, Resolution } from '@git3/contracts'
 import { useCallback, useState } from 'react'
 import { api } from '../../api/client'
 import { promptUser } from '../../state/dialog-store'

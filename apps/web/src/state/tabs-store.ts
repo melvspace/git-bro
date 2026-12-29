@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { RepositorySnapshot } from '@git-bro/contracts'
+import type { RepositorySnapshot } from '@git3/contracts'
 import { usePreferencesStore } from './preferences-store'
 
 interface TabsState {

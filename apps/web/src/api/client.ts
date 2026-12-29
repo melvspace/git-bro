@@ -9,7 +9,7 @@ import type {
   RepositorySnapshot,
   Resolution,
   Worktree,
-} from '@git-bro/contracts'
+} from '@git3/contracts'
 import { loadBootstrap } from './bridge'
 
 export class ApiError extends Error {
@@ -25,7 +25,7 @@ export class ApiError extends Error {
 async function callRpc<T>(method: string, body: unknown = {}): Promise<T> {
   const { serverUrl, token } = await loadBootstrap()
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-  if (token) headers['x-git-bro-token'] = token
+  if (token) headers['x-git3-token'] = token
 
   const res = await fetch(`${serverUrl}/api/${method}`, {
     method: 'POST',

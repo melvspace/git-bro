@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const rootDir = path.resolve(__dirname, '../../..')
-const webUrl = process.env.GIT_BRO_WEB_URL ?? 'http://localhost:5173'
+const webUrl = process.env.GIT3_WEB_URL ?? 'http://localhost:5173'
 
 async function waitForUrl(url: string, timeoutMs = 30000): Promise<void> {
   const start = Date.now()
@@ -20,14 +20,20 @@ async function waitForUrl(url: string, timeoutMs = 30000): Promise<void> {
   throw new Error(`Timed out waiting for ${url}`)
 }
 
-const buildDesktop = spawn('pnpm', ['--filter', '@git-bro/desktop', 'build'], {
-  cwd: rootDir,
-  stdio: 'inherit',
-})
-const buildCode = await new Promise<number>((r) => buildDesktop.on('close', (c) => r(c ?? 1)))
-if (buildCode !== 0) process.exit(buildCode)
+async function runBuild(filter: string): Promise<void> {
+  const proc = spawn('pnpm', ['--filter', filter, 'build'], {
+    cwd: rootDir,
+    stdio: 'inherit',
+  })
+  const code = await new Promise<number>((r) => proc.on('close', (c) => r(c ?? 1)))
+  if (code !== 0) process.exit(code)
+}
 
-const vite = spawn('pnpm', ['--filter', '@git-bro/web', 'dev', '--port', '5173', '--strictPort'], {
+await runBuild('@git3/contracts')
+await runBuild('@git3/server')
+await runBuild('@git3/desktop')
+
+const vite = spawn('pnpm', ['--filter', '@git3/web', 'dev', '--port', '5173', '--strictPort'], {
   cwd: rootDir,
   stdio: 'inherit',
 })
@@ -40,10 +46,10 @@ process.on('SIGTERM', cleanup)
 
 await waitForUrl(webUrl)
 
-const electron = spawn('pnpm', ['--filter', '@git-bro/desktop', 'exec', 'electron', '.'], {
+const electron = spawn('pnpm', ['--filter', '@git3/desktop', 'exec', 'electron', '.'], {
   cwd: rootDir,
   stdio: 'inherit',
-  env: { ...process.env, GIT_BRO_WEB_URL: webUrl },
+  env: { ...process.env, GIT3_WEB_URL: webUrl },
 })
 
 electron.on('close', (code) => {

@@ -17,12 +17,12 @@ export interface DesktopBridge {
 
 declare global {
   interface Window {
-    gitBroDesktop?: DesktopBridge
+    git3Desktop?: DesktopBridge
   }
 }
 
 export function getDesktopBridge(): DesktopBridge | null {
-  return typeof window !== 'undefined' ? (window.gitBroDesktop ?? null) : null
+  return typeof window !== 'undefined' ? (window.git3Desktop ?? null) : null
 }
 
 let cachedBootstrap: DesktopBootstrap | null = null

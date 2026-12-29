@@ -6,7 +6,7 @@ import {
   graphTrackRight,
   type GraphGeometry,
   type GraphRow,
-} from '@git-bro/contracts'
+} from '@git3/contracts'
 import { CHART_COLORS, THEME_COLORS, hexAlpha } from '../../utils/colors'
 
 export const COMMIT_ROW_HEIGHT = 36

@@ -1,4 +1,4 @@
-import type { Change, WorkingTree } from '@git-bro/contracts'
+import type { Change, WorkingTree } from '@git3/contracts'
 import { ListFilter } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { SearchField } from '../../components/ui/SearchField'

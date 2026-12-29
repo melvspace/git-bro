@@ -1,4 +1,4 @@
-import type { Commit, CommitDetails } from '@git-bro/contracts'
+import type { Commit, CommitDetails } from '@git3/contracts'
 import { Copy, GitCommitHorizontal, ListFilter, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type RefObject } from 'react'
 import { api } from '../../api/client'

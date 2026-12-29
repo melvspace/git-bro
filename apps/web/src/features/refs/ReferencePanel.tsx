@@ -5,7 +5,7 @@ import {
   type RepositorySnapshot,
   type Revision,
   type Worktree,
-} from '@git-bro/contracts'
+} from '@git3/contracts'
 import { FileDiff, ListFilter } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CountBadge } from '../../components/ui/CountBadge'

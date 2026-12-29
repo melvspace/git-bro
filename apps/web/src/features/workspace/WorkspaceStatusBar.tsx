@@ -1,4 +1,4 @@
-import type { RepositorySnapshot } from '@git-bro/contracts'
+import type { RepositorySnapshot } from '@git3/contracts'
 
 export function WorkspaceStatusBar({
   path,

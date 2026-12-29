@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { Context, Effect, Layer } from 'effect'
-import type { PreferencesMap, PreferenceValue } from '@git-bro/contracts'
+import type { PreferencesMap, PreferenceValue } from '@git3/contracts'
 
 export interface PreferencesServiceApi {
   readonly getAll: () => Effect.Effect<PreferencesMap>
@@ -16,7 +16,6 @@ export class PreferencesService extends Context.Tag('PreferencesService')<
 
 export function resolveDefaultDataDir(): string {
   if (process.env.GIT3_DATA_DIR) return process.env.GIT3_DATA_DIR
-  if (process.env.GIT_BRO_DATA_DIR) return process.env.GIT_BRO_DATA_DIR
   const xdg = process.env.XDG_CONFIG_HOME
   if (xdg) return path.join(xdg, 'git3')
   if (process.platform === 'darwin') {

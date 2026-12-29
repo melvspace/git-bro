@@ -8,7 +8,7 @@ import {
   type RepositorySnapshot,
   type Revision,
   type RevisionAction,
-} from '@git-bro/contracts'
+} from '@git3/contracts'
 import {
   Archive,
   ArchiveRestore,

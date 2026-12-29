@@ -1,4 +1,4 @@
-import type { Change, Revision } from '@git-bro/contracts'
+import type { Change, Revision } from '@git3/contracts'
 import { create } from 'zustand'
 
 export type DragPayload =

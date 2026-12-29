@@ -1,4 +1,4 @@
-import type { FileStat, RevisionAction } from '@git-bro/contracts'
+import type { FileStat, RevisionAction } from '@git3/contracts'
 import { GitCompareArrows, ListFilter, Loader2, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type RefObject } from 'react'
 import { api } from '../../api/client'

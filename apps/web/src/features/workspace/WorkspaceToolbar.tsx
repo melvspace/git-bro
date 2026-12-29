@@ -1,4 +1,4 @@
-import { refRevision, type RepositorySnapshot, type Revision } from '@git-bro/contracts'
+import { refRevision, type RepositorySnapshot, type Revision } from '@git3/contracts'
 import {
   Archive,
   ArrowDown,

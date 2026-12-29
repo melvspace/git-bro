@@ -1,4 +1,4 @@
-import type { FileStat } from '@git-bro/contracts'
+import type { FileStat } from '@git3/contracts'
 import { ClipboardCopy, Copy, FileDiff, FileText } from 'lucide-react'
 import { openContextMenu, type MenuActionItem } from '../../state/menu-store'
 import { notify } from '../../state/toast-store'

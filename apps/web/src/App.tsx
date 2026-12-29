@@ -1,4 +1,4 @@
-import type { Worktree } from '@git-bro/contracts'
+import type { Worktree } from '@git3/contracts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getDesktopBridge, isMacPlatform, loadBootstrap } from './api/bridge'
 import { api } from './api/client'

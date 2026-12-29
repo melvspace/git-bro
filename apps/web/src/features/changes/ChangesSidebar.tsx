@@ -1,4 +1,4 @@
-import type { Change, RepositorySnapshot } from '@git-bro/contracts'
+import type { Change, RepositorySnapshot } from '@git3/contracts'
 import { AlertTriangle, Check, CircleX, Play } from 'lucide-react'
 import type { RefObject } from 'react'
 import { notify } from '../../state/toast-store'

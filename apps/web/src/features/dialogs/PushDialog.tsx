@@ -1,4 +1,4 @@
-import type { RepositorySnapshot, Revision } from '@git-bro/contracts'
+import type { RepositorySnapshot, Revision } from '@git3/contracts'
 import { ArrowUp, GitBranch } from 'lucide-react'
 import { useState } from 'react'
 import { ModalDialog } from '../../components/ui/ModalDialog'

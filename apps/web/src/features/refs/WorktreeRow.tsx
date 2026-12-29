@@ -1,4 +1,4 @@
-import type { Worktree } from '@git-bro/contracts'
+import type { Worktree } from '@git3/contracts'
 import { AlertTriangle, Check, Copy, FolderGit2, FolderOpen, Lock } from 'lucide-react'
 import { openContextMenu } from '../../state/menu-store'
 import { notify } from '../../state/toast-store'

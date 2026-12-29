@@ -1,5 +1,5 @@
 {
-  "name": "@git-bro/web",
+  "name": "@git3/web",
   "version": "0.2.0",
   "private": true,
   "type": "module",
@@ -13,7 +13,7 @@
     "@base-ui/react": "^1.10.0",
     "@fontsource-variable/inter": "^6.0.1",
     "@fontsource-variable/jetbrains-mono": "^6.0.1",
-    "@git-bro/contracts": "workspace:*",
+    "@git3/contracts": "workspace:*",
     "@tanstack/react-virtual": "^3.15.5",
     "clsx": "^2.1.1",
     "lucide-react": "^0.511.0",

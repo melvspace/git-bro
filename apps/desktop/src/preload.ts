@@ -15,4 +15,4 @@ const api = {
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
 }
 
-contextBridge.exposeInMainWorld('gitBroDesktop', api)
+contextBridge.exposeInMainWorld('git3Desktop', api)

@@ -6,7 +6,7 @@ import {
   type Revision,
   type RevisionAction,
   type Worktree,
-} from '@git-bro/contracts'
+} from '@git3/contracts'
 import { useCallback, useState } from 'react'
 import { api } from '../../api/client'
 import { promptUser } from '../../state/dialog-store'

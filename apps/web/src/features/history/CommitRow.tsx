@@ -5,7 +5,7 @@ import {
   type GraphGeometry,
   type GraphRow,
   type RepositorySnapshot,
-} from '@git-bro/contracts'
+} from '@git3/contracts'
 import { LabelChip } from '../../components/ui/LabelChip'
 import { RevisionHandle, type RevisionDropHandler } from '../revisions/RevisionHandle'
 import { revisionColor, revisionIcon } from '../revisions/revision-visuals'

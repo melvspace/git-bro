@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { resolveDefaultDataDir } from '@git-bro/server'
+import { resolveDefaultDataDir } from '@git3/server'
 
 const MIN_SCALE = 70
 const MAX_SCALE = 180

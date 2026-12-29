@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { PreferencesMap, PreferenceValue } from '@git-bro/contracts'
+import type { PreferencesMap, PreferenceValue } from '@git3/contracts'
 import { api } from '../api/client'
 import { getDesktopBridge } from '../api/bridge'
 

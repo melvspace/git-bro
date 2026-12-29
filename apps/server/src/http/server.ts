@@ -1,7 +1,7 @@
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { Cause, Exit, Layer, ManagedRuntime } from 'effect'
-import { ValidationError } from '@git-bro/contracts'
+import { ValidationError } from '@git3/contracts'
 import { ConflictServiceLive } from '../services/conflict.js'
 import { FilesystemServiceLive } from '../services/filesystem.js'
 import { GitProcessServiceLive } from '../services/git-process.js'
@@ -97,7 +97,7 @@ export async function startServer(options?: ServerOptions): Promise<RunningServe
       res.setHeader('Vary', 'Origin')
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-git-bro-token')
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-git3-token')
 
     if (req.method === 'OPTIONS') {
       res.writeHead(204)
@@ -105,7 +105,7 @@ export async function startServer(options?: ServerOptions): Promise<RunningServe
       return
     }
 
-    if (token && req.headers['x-git-bro-token'] !== token) {
+    if (token && req.headers['x-git3-token'] !== token) {
       sendJson(res, 401, { tag: 'Unauthorized', message: 'Invalid session token.' })
       return
     }

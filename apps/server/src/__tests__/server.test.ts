@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Patch, type ConflictSession, type RepositorySnapshot } from '@git-bro/contracts'
+import { Patch, type ConflictSession, type RepositorySnapshot } from '@git3/contracts'
 import { startServer, type RunningServer } from '../index.js'
 
 function git(cwd: string, ...args: string[]): string {
@@ -20,7 +20,7 @@ function git(cwd: string, ...args: string[]): string {
   })
 }
 
-describe('Git Bro Effect server integration', () => {
+describe('GIT3 Effect server integration', () => {
   let tmpRoot: string
   let repoDir: string
   let worktreeDir: string
@@ -31,7 +31,7 @@ describe('Git Bro Effect server integration', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-git-bro-token': server.token ?? '',
+        'x-git3-token': server.token ?? '',
       },
       body: JSON.stringify(body),
     })
@@ -45,7 +45,7 @@ describe('Git Bro Effect server integration', () => {
   beforeAll(async () => {
     const baseTmp = path.join(os.tmpdir(), 'antigravity')
     await fs.mkdir(baseTmp, { recursive: true })
-    tmpRoot = await fs.mkdtemp(path.join(baseTmp, 'git-bro-server-'))
+    tmpRoot = await fs.mkdtemp(path.join(baseTmp, 'git3-server-'))
     repoDir = path.join(tmpRoot, 'repo')
     worktreeDir = path.join(tmpRoot, 'wt-feat')
     await fs.mkdir(repoDir)

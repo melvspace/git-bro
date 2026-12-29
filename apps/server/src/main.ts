@@ -2,7 +2,7 @@ import { startServer } from './http/server.js'
 
 const port = process.env.PORT ? Number.parseInt(process.env.PORT, 10) : 3847
 const host = process.env.HOST ?? '127.0.0.1'
-const token = process.env.GIT_BRO_TOKEN
+const token = process.env.GIT3_TOKEN
 
 const running = await startServer({ host, port, token })
 console.log(`GIT3 server listening on ${running.url}`)

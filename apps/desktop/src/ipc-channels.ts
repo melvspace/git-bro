@@ -1,6 +1,6 @@
 export const IPC_CHANNELS = {
-  getBootstrap: 'git-bro:get-bootstrap',
-  pickDirectory: 'git-bro:pick-directory',
+  getBootstrap: 'git3:get-bootstrap',
+  pickDirectory: 'git3:pick-directory',
 } as const
 
 export interface DesktopBootstrap {

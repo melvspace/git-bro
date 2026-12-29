@@ -5,7 +5,7 @@ import {
   type Commit,
   type GraphRow,
   type RepositorySnapshot,
-} from '@git-bro/contracts'
+} from '@git3/contracts'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
   FoldHorizontal,

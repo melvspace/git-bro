@@ -1,5 +1,5 @@
 {
-  "name": "git-bro",
+  "name": "git3",
   "version": "0.2.0",
   "private": true,
   "type": "module",
@@ -8,12 +8,12 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "dev": "pnpm --parallel --filter @git-bro/server --filter @git-bro/web dev",
-    "dev:desktop": "pnpm --filter @git-bro/desktop dev",
+    "dev": "pnpm --parallel --filter @git3/server --filter @git3/web dev",
+    "dev:desktop": "pnpm --filter @git3/desktop dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "start": "pnpm --filter @git-bro/desktop start"
+    "start": "pnpm --filter @git3/desktop start"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

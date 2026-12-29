@@ -6,7 +6,7 @@ import {
   MAX_DIFF_PREVIEW_BYTES,
   type Commit,
   type LogPage,
-} from '@git-bro/contracts'
+} from '@git3/contracts'
 
 export interface GitRunOptions {
   readonly input?: string

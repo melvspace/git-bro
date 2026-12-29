@@ -1,4 +1,4 @@
-import { Patch, type Change, type Hunk } from '@git-bro/contracts'
+import { Patch, type Change, type Hunk } from '@git3/contracts'
 import { ArrowLeft, Columns2, Rows2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePreferencesStore } from '../../state/preferences-store'

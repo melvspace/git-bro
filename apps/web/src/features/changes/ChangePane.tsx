@@ -1,4 +1,4 @@
-import type { Change, WorkingTree } from '@git-bro/contracts'
+import type { Change, WorkingTree } from '@git3/contracts'
 import { Minus, Plus, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { CountBadge } from '../../components/ui/CountBadge'

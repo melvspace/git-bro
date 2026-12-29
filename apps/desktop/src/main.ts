@@ -2,7 +2,7 @@ import crypto from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron'
-import { startServer, type RunningServer } from '@git-bro/server'
+import { startServer, type RunningServer } from '@git3/server'
 import { IPC_CHANNELS, type DesktopBootstrap, type PickDirectoryOptions } from './ipc-channels.js'
 import { readInitialWindowSize } from './window-scale.js'
 
@@ -60,7 +60,7 @@ async function createWindow() {
     mainWindow = null
   })
 
-  const devUrl = process.env.GIT_BRO_WEB_URL
+  const devUrl = process.env.GIT3_WEB_URL
   if (devUrl) {
     await mainWindow.loadURL(devUrl)
   } else {
