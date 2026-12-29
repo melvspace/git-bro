@@ -244,6 +244,11 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
     final stash = node.group == RefGroup.stash && !folder;
     final indent = (node.depth * 13.0).clamp(0.0, 76.0);
     final remote = node.remoteRoot;
+    final tone = active
+        ? green
+        : remote || (node.group == RefGroup.remote && !folder)
+        ? blue
+        : muted;
     final icon = folder && !remote
         ? (open ? LucideIcons.folderOpen : LucideIcons.folderClosed)
         : node.group.icon;
@@ -262,7 +267,7 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
     }
 
     final row = Material(
-      color: active ? raised : panel,
+      color: active ? green.withValues(alpha: 0.08) : panel,
       child: InkWell(
         onTap: stash ? null : activate,
         onTapUp: stash ? (event) => menu(event.globalPosition) : null,
@@ -280,7 +285,7 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
                 const SizedBox(width: 5),
               ],
               if (!node.section) ...[
-                Icon(icon, size: 14, color: active ? green : muted),
+                Icon(icon, size: 14, color: tone),
                 const SizedBox(width: 7),
               ],
               Expanded(
@@ -366,7 +371,10 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
           active: widget.changesSelected,
           color: accent,
           onTap: widget.onChanges,
-          trailing: Text('${widget.repo.tree.count}', style: mono),
+          trailing: CountBadge(
+            widget.repo.tree.count,
+            color: widget.repo.tree.hasConflicts ? accent : silver,
+          ),
         ),
         divider,
         SearchField(

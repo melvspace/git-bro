@@ -76,9 +76,11 @@ IconData revisionIcon(Revision point) {
 
 Color revisionColor(Revision point) => point.current
     ? green
+    : point.remote
+    ? blue
     : point.tag
-    ? accent
-    : blue;
+    ? muted
+    : silver;
 
 String dropLabel(RevisionAction action) => switch (action.kind) {
   RevisionOperation.merge => 'Merge into target…',
@@ -126,6 +128,11 @@ Future<RevisionAction?> chooseRevisionAction(
         MenuCommand(
           label: dropLabel(action),
           icon: operationIcon(action.kind),
+          iconColor: switch (action.kind) {
+            RevisionOperation.merge => green,
+            RevisionOperation.push => blue,
+            _ => muted,
+          },
           value: action,
           help: [
             action.title,

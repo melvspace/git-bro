@@ -10,12 +10,14 @@ class MenuCommand<T extends Object> {
     required this.icon,
     this.help,
     this.shortcut,
+    this.iconColor = muted,
     this.enabled = true,
     this.destructive = false,
     this.dividerBefore = false,
   });
 
   final T value;
+  final Color iconColor;
   final String label;
   final IconData icon;
   final String? help, shortcut;
@@ -125,7 +127,9 @@ Future<T?> showDesktopMenu<T extends Object>({
             Icon(
               entry.icon,
               size: 15,
-              color: active || entry.destructive ? color : muted,
+              color: entry.destructive || !entry.enabled
+                  ? color
+                  : entry.iconColor,
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -172,6 +176,7 @@ class MenuAction extends MenuCommand<VoidCallback> {
     super.shortcut,
     super.help,
     super.destructive,
+    super.iconColor,
     super.dividerBefore,
   }) : super(label: label, icon: icon, value: run);
 }

@@ -10,8 +10,6 @@ import 'repository.dart';
 import 'revision_drag.dart';
 import 'revisions.dart';
 
-const colors = [accent, blue, green, rose, lime];
-
 class GraphRow {
   GraphRow(this.commit, this.lane, this.before, this.after);
 
@@ -49,7 +47,9 @@ List<GraphRow> layout(List<Commit> history, {List<String> initial = const []}) {
 }
 
 class GraphPainter extends CustomPainter {
-  GraphPainter(this.row, this.lanes);
+  GraphPainter(this.row, this.lanes, {required this.head});
+
+  final bool head;
 
   final int lanes;
 
@@ -71,14 +71,14 @@ class GraphPainter extends CustomPainter {
       final path = Path()
         ..moveTo(x(from), start)
         ..cubicTo(x(from), middle + 6, x(to), middle + 4, x(to), size.height);
-      pen.color = colors[to % colors.length];
+      pen.color = chartColors[to % chartColors.length];
 
       canvas.drawPath(path, pen);
     }
 
     for (final (i, id) in row.before.indexed) {
       if (id == row.commit.id) {
-        pen.color = colors[i % colors.length];
+        pen.color = chartColors[i % chartColors.length];
         canvas.drawLine(Offset(x(i), 0), Offset(x(i), middle), pen);
       } else {
         connect(i, outputs[id]!, 0);
@@ -90,8 +90,15 @@ class GraphPainter extends CustomPainter {
     }
 
     final center = Offset(x(row.lane), middle);
+    if (head) {
+      pen
+        ..color = green
+        ..strokeWidth = 1.5;
+      canvas.drawCircle(center, 7.5, pen);
+    }
+
     pen
-      ..color = colors[row.lane % colors.length]
+      ..color = head ? green : chartColors[row.lane % chartColors.length]
       ..style = PaintingStyle.fill;
     canvas.drawCircle(center, row.commit.parents.length > 1 ? 6 : 4.5, pen);
     pen.color = base;
@@ -100,7 +107,9 @@ class GraphPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(GraphPainter oldDelegate) =>
-      oldDelegate.row != row || oldDelegate.lanes != lanes;
+      oldDelegate.row != row ||
+      oldDelegate.lanes != lanes ||
+      oldDelegate.head != head;
 }
 
 class History extends StatefulWidget {
@@ -429,7 +438,11 @@ class HistoryState extends State<History> {
                                   math.min(width, box.maxWidth * 0.25),
                                   36,
                                 ),
-                                painter: GraphPainter(row, lanes),
+                                painter: GraphPainter(
+                                  row,
+                                  lanes,
+                                  head: commit.id == widget.repo.head,
+                                ),
                               ),
                             ),
                           )

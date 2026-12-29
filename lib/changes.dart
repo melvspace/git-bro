@@ -197,10 +197,14 @@ class _ChangePaneState extends State<_ChangePane> {
     final file = widget.files[index];
     final chosen = selected.contains(file);
     final files = chosen ? selection : [file];
-    final color = switch (file.status) {
-      'D' || 'U' => accent,
-      'A' || '?' => green,
-      _ => blue,
+    final (description, color) = switch (file.status) {
+      'D' => ('Deleted', accent),
+      'U' => ('Unresolved conflict', accent),
+      'A' => ('Added', green),
+      '?' => ('Untracked', green),
+      'M' => ('Modified', blue),
+      'T' => ('File type changed', blue),
+      _ => ('Changed', muted),
     };
 
     final row = Material(
@@ -212,11 +216,14 @@ class _ChangePaneState extends State<_ChangePane> {
             SizedBox(
               width: 34,
               child: Center(
-                child: Text(
-                  file.status,
-                  style: mono.copyWith(
-                    color: color,
-                    fontWeight: FontWeight.bold,
+                child: Tooltip(
+                  message: description,
+                  child: Text(
+                    file.status,
+                    style: mono.copyWith(
+                      color: color,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
@@ -296,9 +303,9 @@ class _ChangePaneState extends State<_ChangePane> {
                         icon: const Icon(LucideIcons.x, size: 14),
                       )
                     else
-                      Text(
-                        '${files.length}',
-                        style: mono.copyWith(color: muted),
+                      CountBadge(
+                        files.length,
+                        color: widget.staged ? green : silver,
                       ),
                     if (files.isNotEmpty && !widget.tree.hasConflicts)
                       TextButton(

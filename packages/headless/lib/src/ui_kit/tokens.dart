@@ -9,10 +9,15 @@ const hoverFill = Color(0xff393c43);
 const muted = Color(0xffa4a8b1);
 const ink = Color(0xffebedf0);
 const accent = Color(0xffff775d);
-const green = Color(0xff83d89c);
-const blue = Color(0xff79adff);
-const rose = Color(0xffed86ac);
-const lime = Color(0xffd0db73);
+const green = Color(0xff85cda0);
+const blue = Color(0xff87b4ed);
+const silver = Color(0xffc2c7d0);
+const chartColors = [
+  Color(0xffdf8876),
+  Color(0xff789fce),
+  Color(0xff74ac8b),
+  Color(0xff9399a3),
+];
 
 const divider = Divider(height: 1);
 const vertical = VerticalDivider(width: 1);

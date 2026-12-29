@@ -93,3 +93,25 @@ class LabelChip extends StatelessWidget {
     ),
   );
 }
+
+class CountBadge extends StatelessWidget {
+  const CountBadge(this.count, {super.key, this.color = muted});
+
+  final int count;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minWidth: 20),
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+    decoration: BoxDecoration(
+      color: count == 0 ? Colors.transparent : color.withValues(alpha: 0.1),
+      borderRadius: controlRadius,
+    ),
+    child: Text(
+      '$count',
+      textAlign: TextAlign.center,
+      style: mono.copyWith(fontSize: 11, color: count == 0 ? muted : color),
+    ),
+  );
+}

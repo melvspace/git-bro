@@ -72,6 +72,7 @@ class GitMenus {
           },
           operationIcon(action.kind),
           () => runAction(action),
+          iconColor: action.kind == RevisionOperation.merge ? green : muted,
           help: action.title,
           dividerBefore: action == actions.first,
         ),
@@ -126,6 +127,7 @@ class GitMenus {
               'Push branch…',
               LucideIcons.arrowUpFromLine,
               () => push(point),
+              iconColor: blue,
             ),
           MenuAction('Rename branch…', LucideIcons.pencil, () async {
             final next = await prompt(
