@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'changes.dart';
 import 'diff.dart';
 import 'history.dart';
 import 'repository.dart';
@@ -209,10 +210,7 @@ class _WorkspaceState extends ConsumerState<Workspace> {
           active: selected == null,
           color: accent,
           onTap: () => pick(null),
-          trailing: Text(
-            '${repo.changes.map((c) => c.path).toSet().length}',
-            style: mono,
-          ),
+          trailing: Text('${repo.tree.count}', style: mono),
         ),
         divider,
         for (final (prefix, title, icon) in [
@@ -288,6 +286,24 @@ class _WorkspaceState extends ConsumerState<Workspace> {
     }
   }
 
+  Future<void> moveFiles(List<Change> files) async {
+    final conflict = files.first.status == 'U';
+    final action = files.first.staged ? 'Unstage' : 'Stage';
+
+    if (conflict || files.length > 100) {
+      final answer = await prompt(
+        context,
+        conflict ? 'Mark conflict resolved?' : '$action ${files.length} files?',
+        description: conflict ? files.first.path : widget.path,
+        confirm: conflict ? 'Stage resolution' : action,
+      );
+
+      if (answer == null || !mounted) return;
+    }
+
+    await perform(() => git.stageFiles(files));
+  }
+
   Widget changes(Repository repo) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -309,80 +325,21 @@ class _WorkspaceState extends ConsumerState<Workspace> {
             ),
           ],
         ),
+      if (repo.tree.hasConflicts)
+        const ListTile(
+          leading: Icon(Icons.warning_outlined, color: accent),
+          title: Text('Unresolved conflicts'),
+          subtitle: Text('Resolve files, then stage each resolution.'),
+        ),
       Expanded(
-        child: ListView(
-          children: [
-            if (repo.changes.any((c) => c.status == 'U'))
-              const ListTile(
-                leading: Icon(Icons.warning_outlined, color: accent),
-                title: Text('Unresolved conflicts'),
-                subtitle: Text(
-                  'Resolve files in your editor, then stage each resolution.',
-                ),
-              ),
-            if (repo.changes.isEmpty)
-              const ListTile(
-                leading: Icon(Icons.check_circle_outline, color: green),
-                title: Text('Working tree clean'),
-              ),
-            for (final staged in [false, true]) ...[
-              Row(
-                children: [
-                  label(staged ? 'Staged' : 'Unstaged'),
-                  const Spacer(),
-                  if (!repo.changes.any((c) => c.status == 'U') &&
-                      repo.changes.any((c) => c.staged == staged))
-                    TextButton(
-                      onPressed: () => execute(
-                        staged ? ['reset', '-q', '--', '.'] : ['add', '-A'],
-                      ),
-                      child: Text(staged ? 'Unstage all' : 'Stage all'),
-                    ),
-                ],
-              ),
-              for (final change in repo.changes.where(
-                (c) => c.staged == staged,
-              ))
-                item(
-                  title: change.path,
-                  icon: Icons.description_outlined,
-                  onTap: () => view(
-                    change.path,
-                    git.diff(change),
-                    partial: !staged && change.status == 'M',
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        change.status,
-                        style: mono.copyWith(
-                          color: change.status == 'D' ? accent : green,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: staged ? 'Unstage file' : 'Stage file',
-                        onPressed: () async {
-                          if (change.status == 'U') {
-                            final answer = await prompt(
-                              context,
-                              'Mark conflict resolved?',
-                              description: change.path,
-                              confirm: 'Stage resolution',
-                            );
-
-                            if (answer == null || !mounted) return;
-                          }
-
-                          await perform(() => git.stage(change));
-                        },
-                        icon: Icon(staged ? Icons.remove : Icons.add, size: 17),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ],
+        child: ChangePanes(
+          tree: repo.tree,
+          onMove: moveFiles,
+          onView: (change) => view(
+            change.path,
+            git.diff(change),
+            partial: !change.staged && change.status == 'M',
+          ),
         ),
       ),
       divider,
@@ -558,7 +515,7 @@ class _WorkspaceState extends ConsumerState<Workspace> {
                               selected: selected?.id,
                               onSelect: pick,
                               search: search,
-                              onMore: repo.commits.length < limit
+                              onMore: !repo.hasMore
                                   ? null
                                   : () => setState(() => limit += 500),
                               onMenu: (commit) => menu(commit.subject, {

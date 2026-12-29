@@ -122,3 +122,81 @@ void notice(BuildContext context, Object message) {
     ..clearSnackBars()
     ..showSnackBar(SnackBar(content: Text('$message'), showCloseIcon: true));
 }
+
+class DragLabel extends StatelessWidget {
+  const DragLabel({super.key, required this.text, required this.icon});
+
+  final String text;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    borderRadius: BorderRadius.circular(6),
+    color: edge,
+    elevation: 8,
+    child: Container(
+      padding: const EdgeInsets.all(10),
+      constraints: const BoxConstraints(maxWidth: 300),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: accent),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class SplitHandle extends StatefulWidget {
+  const SplitHandle({
+    super.key,
+    required this.axis,
+    required this.onDrag,
+    required this.onReset,
+  });
+
+  final Axis axis;
+  final ValueChanged<double> onDrag;
+  final VoidCallback onReset;
+
+  @override
+  State<SplitHandle> createState() => _SplitHandleState();
+}
+
+class _SplitHandleState extends State<SplitHandle> {
+  bool hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final horizontal = widget.axis == Axis.horizontal;
+
+    return MouseRegion(
+      cursor: horizontal
+          ? SystemMouseCursors.resizeColumn
+          : SystemMouseCursors.resizeRow,
+      onEnter: (_) => setState(() => hover = true),
+      onExit: (_) => setState(() => hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onDoubleTap: widget.onReset,
+        onPanUpdate: (event) =>
+            widget.onDrag(horizontal ? event.delta.dx : event.delta.dy),
+        child: SizedBox(
+          width: horizontal ? 7 : double.infinity,
+          height: horizontal ? double.infinity : 7,
+          child: Center(
+            child: Container(
+              color: hover ? accent : edge,
+              width: horizontal ? 1 : double.infinity,
+              height: horizontal ? double.infinity : 1,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
