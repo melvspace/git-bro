@@ -9,6 +9,8 @@ import 'diff.dart';
 import 'history.dart';
 import 'refs.dart';
 import 'repository.dart';
+import 'revision_drag.dart';
+import 'revisions.dart';
 import 'style.dart';
 
 class Workspace extends ConsumerStatefulWidget {
@@ -194,6 +196,56 @@ class _WorkspaceState extends ConsumerState<Workspace> {
     });
   }
 
+  Future<void> drop(Revision source, Revision target) async {
+    if (busy) return;
+
+    final actions = revisionActions(source, target);
+
+    if (actions.isEmpty) return;
+
+    final choice = await chooseRevisionAction(context, actions);
+
+    if (choice == null || !mounted) return;
+
+    await runAction(choice);
+  }
+
+  Future<void> runAction(RevisionAction action) async {
+    if (action.kind == RevisionOperation.compare) {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => Comparison(action: action, onView: view),
+      );
+
+      return;
+    }
+
+    final confirmed = await prompt(
+      context,
+      '${action.title}?',
+      description: [
+        if (action.switches) 'This will check out ${action.checkout} first.',
+        action.description,
+        '',
+        'git ${action.command.join(' ')}',
+      ].join('\n'),
+      confirm: action.title.split(' ').first,
+    );
+
+    if (!mounted || confirmed == null) return;
+
+    await perform(() async {
+      try {
+        await action.run();
+
+        if (mounted) notice(context, '${action.title} completed');
+      } finally {
+        selected = null;
+        showDetails = true;
+      }
+    });
+  }
+
   void pick(Commit? commit) {
     setState(() {
       selected = commit;
@@ -204,6 +256,7 @@ class _WorkspaceState extends ConsumerState<Workspace> {
   Widget sidebar(Repository repo) => ReferencePanel(
     repo: repo,
     onChanges: () => pick(null),
+    onDrop: drop,
     changesSelected: selected == null,
     onMenu: (ref) => refsMenu(repo, ref),
     onRef: (ref) {
@@ -471,6 +524,8 @@ class _WorkspaceState extends ConsumerState<Workspace> {
                               repo: repo,
                               selected: selected?.id,
                               onSelect: pick,
+                              onDrop: drop,
+                              onRefMenu: (ref) => refsMenu(repo, ref),
                               search: search,
                               onMore: !repo.hasMore
                                   ? null

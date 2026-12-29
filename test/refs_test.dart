@@ -58,6 +58,7 @@ void main() {
               child: ReferencePanel(
                 repo: repo!,
                 onChanges: () {},
+                onDrop: (_, _) {},
                 onRef: actions.add,
                 onMenu: actions.add,
                 onStash: actions.add,

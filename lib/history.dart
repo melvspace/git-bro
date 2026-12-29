@@ -1,8 +1,11 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'repository.dart';
+import 'revision_drag.dart';
+import 'revisions.dart';
 import 'style.dart';
 
 const colors = [accent, blue, green, Color(0xffed86ac), Color(0xffd0db73)];
@@ -99,6 +102,8 @@ class History extends StatefulWidget {
     required this.onMore,
     required this.onMenu,
     required this.search,
+    required this.onRefMenu,
+    required this.onDrop,
   });
 
   final Repository repo;
@@ -107,6 +112,8 @@ class History extends StatefulWidget {
   final ValueChanged<Commit> onMenu;
   final VoidCallback? onMore;
   final FocusNode search;
+  final ValueChanged<String> onRefMenu;
+  final RevisionDrop onDrop;
 
   @override
   State<History> createState() => HistoryState();
@@ -138,7 +145,13 @@ class HistoryState extends State<History> {
     tags.clear();
 
     for (final ref in widget.repo.refs.entries) {
-      (tags[ref.value] ??= []).add(ref.key.split('/').skip(2).join('/'));
+      final group = tags[ref.value] ??= [];
+
+      if (ref.key == widget.repo.currentRef) {
+        group.insert(0, ref.key);
+      } else {
+        group.add(ref.key);
+      }
     }
   }
 
@@ -156,6 +169,60 @@ class HistoryState extends State<History> {
     });
 
     return true;
+  }
+
+  Widget badge(String ref, double maxWidth) {
+    final point = Revision.ref(widget.repo, ref);
+    final color = point.current
+        ? green
+        : point.tag
+        ? accent
+        : blue;
+    final icon = point.tag
+        ? LucideIcons.tag
+        : point.remote
+        ? LucideIcons.cloud
+        : LucideIcons.gitBranch;
+
+    return RevisionHandle(
+      key: ValueKey(ref),
+      revision: point,
+      onDrop: widget.onDrop,
+      child: Tooltip(
+        message: '${point.label} • Drag onto another branch or commit',
+        child: InkWell(
+          onSecondaryTap: () => widget.onRefMenu(ref),
+          child: Container(
+            constraints: BoxConstraints(maxWidth: maxWidth),
+            margin: const EdgeInsets.only(right: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 12, color: color),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    point.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: color,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -221,6 +288,11 @@ class HistoryState extends State<History> {
                 final row = visible[i];
                 final commit = row.commit;
                 final refs = tags[commit.id] ?? [];
+                final count = math.min(
+                  box.maxWidth >= 630 ? 2 : 1,
+                  refs.length,
+                );
+                final point = Revision.commit(widget.repo, commit);
 
                 return Material(
                   color: widget.selected == commit.id ? edge : base,
@@ -230,47 +302,50 @@ class HistoryState extends State<History> {
                     child: Row(
                       children: [
                         if (filter.isEmpty)
-                          ClipRect(
-                            child: CustomPaint(
-                              size: Size(
-                                math.min(width, box.maxWidth * 0.3),
-                                36,
+                          RevisionHandle(
+                            revision: point,
+                            onDrop: widget.onDrop,
+                            child: ClipRect(
+                              child: CustomPaint(
+                                size: Size(
+                                  math.min(width, box.maxWidth * 0.25),
+                                  36,
+                                ),
+                                painter: GraphPainter(row),
                               ),
-                              painter: GraphPainter(row),
                             ),
                           )
                         else
                           const SizedBox(width: 12),
-                        if (refs.isNotEmpty && box.maxWidth > 270)
-                          Tooltip(
-                            message: refs.join('\n'),
-                            child: Container(
-                              constraints: BoxConstraints(
-                                maxWidth: box.maxWidth * 0.26,
-                              ),
-                              margin: const EdgeInsets.only(right: 8),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: raised,
-                                borderRadius: BorderRadius.circular(4),
-                              ),
+                        if (refs.isNotEmpty && box.maxWidth > 300) ...[
+                          for (final ref in refs.take(count))
+                            badge(
+                              ref,
+                              math.min(166, box.maxWidth * 0.31 / count),
+                            ),
+                          if (refs.length > count)
+                            Tooltip(
+                              message: refs.skip(count).join('\n'),
                               child: Text(
-                                refs.join('  '),
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: blue,
+                                '+${refs.length - count}  ',
+                                style: mono.copyWith(color: muted),
+                              ),
+                            ),
+                        ],
+                        Expanded(
+                          child: RevisionHandle(
+                            revision: point,
+                            onDrop: widget.onDrop,
+                            child: SizedBox.expand(
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  commit.subject,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                             ),
-                          ),
-                        Expanded(
-                          child: Text(
-                            commit.subject,
-                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                         if (box.maxWidth > 520)

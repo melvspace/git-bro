@@ -4,6 +4,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'preferences.dart';
 import 'repository.dart';
+import 'revision_drag.dart';
+import 'revisions.dart';
 import 'style.dart';
 
 enum RefGroup {
@@ -113,12 +115,14 @@ class ReferencePanel extends ConsumerStatefulWidget {
     required this.onMenu,
     required this.onStash,
     required this.changesSelected,
+    required this.onDrop,
   });
 
   final Repository repo;
   final VoidCallback onChanges;
   final ValueChanged<String> onRef, onMenu, onStash;
   final bool changesSelected;
+  final RevisionDrop onDrop;
 
   @override
   ConsumerState<ReferencePanel> createState() => _ReferencePanelState();
@@ -232,7 +236,7 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
       }
     }
 
-    return Material(
+    final row = Material(
       color: active ? raised : panel,
       child: InkWell(
         onTap: activate,
@@ -288,6 +292,23 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
           ),
         ),
       ),
+    );
+
+    if (folder && !open) {
+      return ExpandOnHover(
+        key: ValueKey(node.path),
+        onExpand: activate,
+        child: row,
+      );
+    }
+
+    if (folder || stash) return row;
+
+    return RevisionHandle(
+      key: ValueKey(node.path),
+      revision: Revision.ref(widget.repo, node.path),
+      onDrop: widget.onDrop,
+      child: row,
     );
   }
 
