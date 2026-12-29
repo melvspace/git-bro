@@ -1,37 +1,49 @@
-# <img src="assets/icon.svg" width="36" height="36" alt=""> Git Bro
+# <img src="apps/web/public/icon.svg" width="36" height="36" alt=""> GIT3
 
-Git Bro is a desktop Git client that puts the commit graph, branches, and staging area in one window. Double-click a branch to switch to it. If another worktree already has that branch checked out, Git Bro opens it in a tab.
+GIT3 is a desktop Git client built with **Electron**, **React**, **TypeScript**, and **Effect**. It puts the commit graph, branches, worktrees, inline diff and conflict editor, and staging area in one fast dark-mode window. Double-click a branch to switch to it; if another worktree already has that branch checked out, GIT3 jumps straight to it in a tab.
 
-[![Git Bro showing the Field Notes sample repository, its branch graph, and separate unstaged and staged files](assets/workspace.png)](assets/workspace.png)
+> The previous Flutter implementation is preserved under [`legacy/`](legacy/).
+
+## Architecture
+
+Inspired by T3 Code's monorepo architecture:
+
+- **`apps/desktop`**: Electron shell (`BrowserWindow`, secure `contextBridge` preload IPC, native folder picker, OS drag-and-drop path resolution, saved UI scale window sizing, local server lifecycle)
+- **`apps/web`**: React 19 + Vite + Tailwind CSS v4 + Base UI + Lucide + TanStack Virtual SPA
+- **`apps/server`**: Local Node.js HTTP RPC backend built with **Effect** Services & Layers (`GitProcessService`, `RepositoryService`, `ConflictService`, `PreferencesService`, `FilesystemService`)
+- **`packages/contracts`**: Shared Effect `Schema` contracts, typed domain errors, and pure Git domain logic (`Patch`, `ConflictDocument`, `GraphLayout`, `RefTree`, `RevisionActions`)
 
 ## Run from source
 
-Install [Git](https://git-scm.com/downloads/) 2.36 or newer on your `PATH` and [Flutter](https://docs.flutter.dev/install) 3.47 or newer. The [CI workflow](.github/workflows/ci.yml) uses Flutter 3.47.9 with Dart 3.13.7.
-
-Set up Flutter for your platform, then run these commands from the repository root.
+Install [Git](https://git-scm.com/downloads/) 2.36+, Node.js 22+, and pnpm 10+.
 
 ```sh
-flutter doctor -v
-flutter pub get --enforce-lockfile
+pnpm install
+pnpm build
+pnpm start
 ```
 
-| Desktop setup | Run | Build a release |
-| --- | --- | --- |
-| [Linux](https://docs.flutter.dev/platform-integration/linux/setup) | `flutter run -d linux` | `flutter build linux --release` |
-| [macOS](https://docs.flutter.dev/platform-integration/macos/setup) | `flutter run -d macos` | `flutter build macos --release` |
-| [Windows](https://docs.flutter.dev/platform-integration/windows/setup) | `flutter run -d windows` | `flutter build windows --release` |
+For hot-reloading development with Electron + Vite:
 
-Choose **Open**, drag a repository folder into the window, or use **Clone** with an empty destination folder.
+```sh
+pnpm dev:desktop
+```
 
-Git Bro uses your local Git configuration. Configure your Git identity before committing and set up an SSH agent or credential helper for private remotes. Git terminal prompts are disabled.
+Run typechecks and all tests across the workspace:
+
+```sh
+pnpm typecheck
+pnpm test
+```
 
 ## Working with a repository
 
-- **Explore history.** Search by commit hash, author, message, or ref. Click a commit to inspect its files and open a unified or side-by-side diff.
-- **Compare and integrate.** Drag a branch onto another branch to see the available actions, including compare, merge, squash, and rebase. Drag a non-merge commit onto a local branch to cherry-pick it.
-- **Prepare a commit.** Drag files between **Unstaged** and **Staged**. Open a modified text file to stage or unstage individual lines or entire hunks.
-- **Resolve conflicts.** Choose the current changes, incoming changes, or both for each block. Review the result before saving and staging it.
-- **Move between projects.** Open repositories and worktrees in separate tabs. Git Bro remembers the tab order, active tab, expanded ref folders, panel sizes, and UI scale.
+- **Explore history.** Virtualized commit graph with smooth swimlanes, author initials, inline ref badges, horizontal lane scrolling & fit-all toggle, and live search by commit hash, author, message, or ref.
+- **Inspect inline.** Click any changed file, commit file, stash, or conflict to inspect diffs and resolve merge conflicts directly in the central pane. Press `Esc` or click **Graph** to return to the commit graph.
+- **Compare and integrate.** Drag a branch onto another branch or commit to compare, merge, squash, rebase, push, or cherry-pick. Drop a local branch onto a remote folder to publish it.
+- **Prepare a commit.** Drag files between **Unstaged** and **Staged**, multi-select with Shift/Ctrl-Click, or stage/unstage individual lines and hunks inside the inline diff viewer.
+- **Resolve conflicts.** Choose current, incoming, or both for each conflict block, preview the merged result inline, and save atomically with external-change protection.
+- **Move between projects.** Open repositories and worktrees in reorderable tabs with persisted session, expanded ref folders, panel sizes, and UI scale.
 
 ## Shortcuts
 
@@ -45,32 +57,7 @@ Git Bro uses your local Git configuration. Configure your Git identity before co
 | Zoom in or out | Ctrl+= / Ctrl+- | Cmd+= / Cmd+- |
 | Reset zoom | Ctrl+0 | Cmd+0 |
 | Refresh | F5 | F5 |
-
-You can also hold Ctrl and scroll to zoom. The saved scale sets the initial window size on the next launch.
-
-## Current limitations
-
-- Pull uses fast-forward only. For diverged branches, fetch first and choose how to integrate the changes.
-- Git Bro opens existing worktrees. Create or remove them with [`git worktree`](https://git-scm.com/docs/git-worktree).
-- Diff previews are limited to 4 MiB. The conflict editor handles regular UTF-8 files up to 1 MiB with standard conflict markers. Resolve binary files and nested conflicts in an external tool.
-
-## Development
-
-The app uses Flutter, Riverpod, and go_router. The [headless package](packages/headless) contains the shared desktop interactions, widgets, and theme.
-
-Run the analyzer and both test suites from the repository root.
-
-```sh
-flutter analyze --no-pub
-flutter test --no-pub
-flutter test --no-pub packages/headless/test
-```
-
-The [desktop integration tests](integration_test/desktop_test.dart) create temporary local Git repositories for branch switching, worktree navigation, staging, and merge resolution. On Linux, run them from the repository root with a display available.
-
-```sh
-flutter test --no-pub -d linux integration_test/desktop_test.dart
-```
+| Close inline diff | Esc | Esc |
 
 ## License
 

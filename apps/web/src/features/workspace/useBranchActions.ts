@@ -2,10 +2,7 @@ import {
   findTrackingBranches,
   findWorktreeForRef,
   getRevisionActions,
-  type Change,
-  type ConflictSession,
   type RepositorySnapshot,
-  type Resolution,
   type Revision,
   type RevisionAction,
   type Worktree,
@@ -17,28 +14,16 @@ import { notify } from '../../state/toast-store'
 import type { PushPlan } from '../dialogs/PushDialog'
 import { openRevisionDropMenu } from './git-menus'
 
-export interface DiffDialogState {
-  readonly path: string
-  readonly diff: string
-  readonly change?: Change
-}
-
-export interface ConflictDialogState {
-  readonly change: Change
-  readonly session: ConflictSession
-}
-
 export interface PushDialogState {
   readonly source: Revision
   readonly remote?: string
 }
 
-export function useWorkspaceActions({
+export function useBranchActions({
   repoPath,
   repo,
   busy,
-  setBusy,
-  refresh,
+  perform,
   onClearSelection,
   onResetCommitForm,
   onEnsureDetailsVisible,
@@ -47,34 +32,15 @@ export function useWorkspaceActions({
   repoPath: string
   repo: RepositorySnapshot | null
   busy: boolean
-  setBusy: (b: boolean) => void
-  refresh: () => void
+  perform: (task: () => Promise<void>) => Promise<void>
   onClearSelection: () => void
   onResetCommitForm: () => void
   onEnsureDetailsVisible: () => void
   onOpenWorktree: (wt: Worktree) => Promise<void>
 }) {
-  const [diffDialog, setDiffDialog] = useState<DiffDialogState | null>(null)
-  const [conflictDialog, setConflictDialog] = useState<ConflictDialogState | null>(null)
   const [pushDialog, setPushDialog] = useState<PushDialogState | null>(null)
   const [compareDialog, setCompareDialog] = useState<RevisionAction | null>(null)
   const [trackingBranches, setTrackingBranches] = useState<string[] | null>(null)
-
-  const perform = useCallback(
-    async (task: () => Promise<void>) => {
-      if (busy) return
-      setBusy(true)
-      try {
-        await task()
-      } catch (err) {
-        notify(err)
-      } finally {
-        setBusy(false)
-        refresh()
-      }
-    },
-    [busy, setBusy, refresh],
-  )
 
   const execute = useCallback(
     async (args: readonly string[], options?: { confirm?: string; reset?: boolean }) => {
@@ -99,11 +65,7 @@ export function useWorkspaceActions({
 
   const named = useCallback(
     async (kind: 'branch' | 'tag', id?: string) => {
-      const name = await promptUser({
-        title: `New ${kind}`,
-        field: 'Name',
-        confirm: 'Create',
-      })
+      const name = await promptUser({ title: `New ${kind}`, field: 'Name', confirm: 'Create' })
       if (!name) return
       await execute([
         ...(kind === 'branch' ? ['switch', '-c'] : ['tag', '--']),
@@ -120,9 +82,7 @@ export function useWorkspaceActions({
       field: 'Description',
       confirm: 'Stash',
     })
-    if (text) {
-      await execute(['stash', 'push', '-u', '-m', text])
-    }
+    if (text) await execute(['stash', 'push', '-u', '-m', text])
   }, [execute])
 
   const navigateWorktree = useCallback(
@@ -148,9 +108,7 @@ export function useWorkspaceActions({
         description: `This branch is checked out at ${owner.path}. Open it to review and run the operation there.`,
         confirm: 'Open worktree',
       })
-      if (open !== null) {
-        await navigateWorktree(owner)
-      }
+      if (open !== null) await navigateWorktree(owner)
     },
     [navigateWorktree],
   )
@@ -193,9 +151,7 @@ export function useWorkspaceActions({
           initialValue: suggested,
           confirm: 'Create and switch',
         })
-        if (name) {
-          await execute(['switch', '--track', '-c', name, refName])
-        }
+        if (name) await execute(['switch', '--track', '-c', name, refName])
         return
       }
 
@@ -281,100 +237,6 @@ export function useWorkspaceActions({
     [busy, repo, runAction],
   )
 
-  const openDiff = useCallback(
-    async (filePath: string, loadDiff: () => Promise<string>, change?: Change) => {
-      try {
-        const diff = await loadDiff()
-        setDiffDialog({ path: filePath, diff, change })
-      } catch (err) {
-        notify(err)
-      }
-    },
-    [],
-  )
-
-  const openConflict = useCallback(
-    async (change: Change) => {
-      try {
-        const session = await api.readConflict(repoPath, change)
-        if (!session) {
-          const answer = await promptUser({
-            title: 'Stage the current resolution?',
-            description: `No editable text conflict was found in ${change.path}. Check the file or deletion in your editor before staging.`,
-            confirm: 'Stage resolution',
-          })
-          if (answer !== null) {
-            await perform(async () => {
-              await api.stageFiles(repoPath, [change])
-            })
-          }
-          return
-        }
-        setConflictDialog({ change, session })
-      } catch (err) {
-        notify(err)
-      }
-    },
-    [repoPath, perform],
-  )
-
-  const moveFiles = useCallback(
-    async (files: readonly Change[]) => {
-      if (files.length === 0) return
-      if (files[0]!.status === 'U') {
-        await openConflict(files[0]!)
-        return
-      }
-      const verb = files[0]!.staged ? 'Unstage' : 'Stage'
-      if (files.length > 100) {
-        const answer = await promptUser({
-          title: `${verb} ${files.length} files?`,
-          description: repoPath,
-          confirm: verb,
-        })
-        if (answer === null) return
-      }
-      await perform(async () => {
-        await api.stageFiles(repoPath, files)
-      })
-    },
-    [repoPath, openConflict, perform],
-  )
-
-  const applyDiffSelection = useCallback(
-    async (selectedLines: number[]) => {
-      const current = diffDialog
-      setDiffDialog(null)
-      if (!current?.change) return
-      if (selectedLines.length === 0) {
-        await moveFiles([current.change])
-      } else {
-        await perform(async () => {
-          await api.applyLines(repoPath, current.diff, selectedLines, current.change!)
-        })
-      }
-    },
-    [diffDialog, moveFiles, perform, repoPath],
-  )
-
-  const saveConflictChoices = useCallback(
-    async (choices: Resolution[]) => {
-      const current = conflictDialog
-      setConflictDialog(null)
-      if (!current) return
-      await perform(async () => {
-        await api.saveConflict({
-          root: repoPath,
-          change: current.change,
-          choices,
-          entries: current.session.entries,
-          originalHash: current.session.originalHash,
-        })
-      })
-    },
-    [conflictDialog, perform, repoPath],
-  )
-
   const confirmPush = useCallback(
     async (plan: PushPlan) => {
       setPushDialog(null)
@@ -395,10 +257,6 @@ export function useWorkspaceActions({
   )
 
   return {
-    diffDialog,
-    setDiffDialog,
-    conflictDialog,
-    setConflictDialog,
     pushDialog,
     setPushDialog,
     compareDialog,
@@ -413,11 +271,6 @@ export function useWorkspaceActions({
     activateBranch,
     runAction,
     handleRevisionDrop,
-    openDiff,
-    openConflict,
-    moveFiles,
-    applyDiffSelection,
-    saveConflictChoices,
     confirmPush,
   }
 }

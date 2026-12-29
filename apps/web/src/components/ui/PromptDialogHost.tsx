@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useDialogStore } from '../../state/dialog-store'
+import { ModalDialog } from './ModalDialog'
 
 export function PromptDialogHost() {
   const active = useDialogStore((s) => s.prompt)
@@ -9,18 +10,6 @@ export function PromptDialogHost() {
   useEffect(() => {
     setValue(active?.initialValue ?? '')
   }, [active])
-
-  useEffect(() => {
-    if (!active) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        finish(null)
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [active, finish])
 
   if (!active) return null
 
@@ -33,16 +22,12 @@ export function PromptDialogHost() {
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) finish(null)
-      }}
+    <ModalDialog
+      open={true}
+      onClose={() => finish(null)}
+      className="w-[calc(100vw-2rem)] max-w-[420px]"
     >
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-[420px] rounded-lg border border-border bg-panel shadow-2xl"
-      >
+      <form onSubmit={handleSubmit}>
         <div className="px-5 pt-4.5">
           <h2 className="text-[16px] font-semibold text-ink">{active.title}</h2>
         </div>
@@ -84,6 +69,6 @@ export function PromptDialogHost() {
           </button>
         </div>
       </form>
-    </div>
+    </ModalDialog>
   )
 }

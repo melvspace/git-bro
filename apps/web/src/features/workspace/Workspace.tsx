@@ -3,13 +3,14 @@ import { Loader2, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { useTabsStore } from '../../state/tabs-store'
+import { notify } from '../../state/toast-store'
 import { ChangesSidebar } from '../changes/ChangesSidebar'
-import { ConflictModal } from '../conflict/ConflictModal'
+import { ConflictPane } from '../conflict/ConflictPane'
 import { CommitDetailsPanel } from '../details/CommitDetailsPanel'
 import { ComparisonModal } from '../dialogs/ComparisonModal'
 import { PushDialog } from '../dialogs/PushDialog'
 import { TrackingBranchModal } from '../dialogs/TrackingBranchModal'
-import { DiffModal } from '../diff/DiffModal'
+import { DiffPane } from '../diff/DiffPane'
 import { HistoryPanel, type HistoryPanelHandle } from '../history/HistoryPanel'
 import { ReferencePanel } from '../refs/ReferencePanel'
 import type { WorkspaceShortcutHandlers } from '../shell/useGlobalShortcuts'
@@ -19,7 +20,8 @@ import {
   openStashMenu,
   type GitMenuCallbacks,
 } from './git-menus'
-import { useWorkspaceActions } from './useWorkspaceActions'
+import { useBranchActions } from './useBranchActions'
+import { useCenterViewer } from './useCenterViewer'
 import {
   COMPACT_PANELS_WIDTH,
   SINGLE_PANE_WIDTH,
@@ -78,21 +80,32 @@ export function Workspace({
   }, [path, setSnapshot])
 
   const refresh = useCallback(() => {
-    if (!busy) {
-      void loadRepo()
-    }
+    if (!busy) void loadRepo()
   }, [busy, loadRepo])
+
+  const perform = useCallback(
+    async (task: () => Promise<void>) => {
+      if (busy) return
+      setBusy(true)
+      try {
+        await task()
+      } catch (err) {
+        notify(err)
+      } finally {
+        setBusy(false)
+        refresh()
+      }
+    },
+    [busy, refresh],
+  )
 
   useEffect(() => {
     void loadRepo()
   }, [loadRepo])
 
-  // Refresh when tab becomes active or window regains focus
   const prevActiveRef = useRef(active)
   useEffect(() => {
-    if (active && !prevActiveRef.current) {
-      refresh()
-    }
+    if (active && !prevActiveRef.current) refresh()
     prevActiveRef.current = active
   }, [active, refresh])
 
@@ -103,24 +116,34 @@ export function Workspace({
     return () => window.removeEventListener('focus', onFocus)
   }, [active, refresh])
 
-  const pickCommit = useCallback((commit: Commit | null) => {
-    setSelectedCommit(commit)
-    setOverlay(false)
-    setShowDetails(true)
-  }, [])
+  const viewer = useCenterViewer({ repoPath: path, perform })
+
+  const clearSelection = useCallback(() => {
+    setSelectedCommit(null)
+    viewer.closeCenterView()
+  }, [viewer])
+
+  const pickCommit = useCallback(
+    (commit: Commit | null) => {
+      setSelectedCommit(commit)
+      setOverlay(false)
+      setShowDetails(true)
+      if (commit === null) viewer.closeCenterView()
+    },
+    [viewer],
+  )
 
   const resetCommitForm = useCallback(() => {
     setCommitMessage('')
     setAmend(false)
   }, [])
 
-  const actions = useWorkspaceActions({
+  const branchActions = useBranchActions({
     repoPath: path,
     repo,
     busy,
-    setBusy,
-    refresh,
-    onClearSelection: () => setSelectedCommit(null),
+    perform,
+    onClearSelection: clearSelection,
     onResetCommitForm: resetCommitForm,
     onEnsureDetailsVisible: () => setShowDetails(true),
     onOpenWorktree,
@@ -131,6 +154,7 @@ export function Workspace({
       refresh,
       focusSearch: () => {
         setOverlay(false)
+        viewer.closeCenterView()
         if (panelWidth < SINGLE_PANE_WIDTH) setShowDetails(false)
         requestAnimationFrame(() => historyRef.current?.focusSearch())
       },
@@ -141,19 +165,22 @@ export function Workspace({
       },
     })
     return () => onRegisterShortcuts(path, null)
-  }, [path, refresh, panelWidth, onRegisterShortcuts])
+  }, [path, refresh, panelWidth, onRegisterShortcuts, viewer])
 
   const menuCallbacks: GitMenuCallbacks = useMemo(
     () => ({
-      execute: actions.execute,
-      runAction: actions.runAction,
-      named: actions.named,
-      openPush: (source, remote) => actions.setPushDialog({ source, remote }),
-      showRefHistory: (refName) => historyRef.current?.showRef(refName),
-      activateBranch: actions.activateBranch,
-      viewStash: (stash) => actions.openDiff(stash, () => api.stashDiff(path, stash)),
+      execute: branchActions.execute,
+      runAction: branchActions.runAction,
+      named: branchActions.named,
+      openPush: (source, remote) => branchActions.setPushDialog({ source, remote }),
+      showRefHistory: (refName) => {
+        viewer.closeCenterView()
+        historyRef.current?.showRef(refName)
+      },
+      activateBranch: branchActions.activateBranch,
+      viewStash: (stash) => viewer.openDiff(stash, () => api.stashDiff(path, stash)),
     }),
-    [actions, path],
+    [branchActions, viewer, path],
   )
 
   if (error && !repo) {
@@ -181,11 +208,8 @@ export function Workspace({
   }
 
   const toggleRefs = () => {
-    if (panelWidth < COMPACT_PANELS_WIDTH) {
-      setOverlay((v) => !v)
-    } else {
-      setShowRefs((v) => !v)
-    }
+    if (panelWidth < COMPACT_PANELS_WIDTH) setOverlay((v) => !v)
+    else setShowRefs((v) => !v)
   }
 
   return (
@@ -200,12 +224,12 @@ export function Workspace({
         width={panelWidth}
         showDetails={showDetails}
         onToggleRefs={toggleRefs}
-        onFetch={() => void actions.execute(['fetch', '--all'])}
-        onPull={() => void actions.execute(['pull', '--ff-only'])}
-        onPush={(source) => actions.setPushDialog({ source })}
-        onNewBranch={() => void actions.named('branch')}
-        onNewTag={() => void actions.named('tag')}
-        onStash={() => void actions.stashChanges()}
+        onFetch={() => void branchActions.execute(['fetch', '--all'])}
+        onPull={() => void branchActions.execute(['pull', '--ff-only'])}
+        onPush={(source) => branchActions.setPushDialog({ source })}
+        onNewBranch={() => void branchActions.named('branch')}
+        onNewTag={() => void branchActions.named('tag')}
+        onStash={() => void branchActions.stashChanges()}
         onShowChanges={() => pickCommit(null)}
         onRefresh={refresh}
         onToggleDetails={() => setShowDetails((v) => !v)}
@@ -230,26 +254,51 @@ export function Workspace({
             repo={repo}
             changesSelected={selectedCommit === null}
             onChanges={() => pickCommit(null)}
-            onRef={(refName) => historyRef.current?.reveal(refName)}
-            onBranch={(refName) => void actions.activateBranch(refName)}
-            onWorktree={(wt) => void actions.navigateWorktree(wt)}
+            onRef={(refName) => {
+              viewer.closeCenterView()
+              historyRef.current?.reveal(refName)
+            }}
+            onBranch={(refName) => void branchActions.activateBranch(refName)}
+            onWorktree={(wt) => void branchActions.navigateWorktree(wt)}
             onMenu={(refName, pos) => openReferenceMenu(repo, refName, pos, menuCallbacks)}
             onStash={(stash, pos) => openStashMenu(repo, stash, pos, menuCallbacks)}
-            onDrop={actions.handleRevisionDrop}
-            onPublish={(source, remote) => actions.setPushDialog({ source, remote })}
+            onDrop={branchActions.handleRevisionDrop}
+            onPublish={(source, remote) => branchActions.setPushDialog({ source, remote })}
           />
         }
         graph={
-          <HistoryPanel
-            ref={historyRef}
-            repo={repo}
-            selectedCommitId={selectedCommit?.id ?? null}
-            onSelect={pickCommit}
-            onMenu={(commit, pos) => openCommitMenu(repo, commit, pos, menuCallbacks)}
-            onRefMenu={(refName, pos) => openReferenceMenu(repo, refName, pos, menuCallbacks)}
-            onBranch={(refName) => void actions.activateBranch(refName)}
-            onDrop={actions.handleRevisionDrop}
-          />
+          <div className="flex h-full w-full min-w-0 flex-col">
+            <div className={viewer.centerView ? 'hidden' : 'flex h-full w-full min-w-0'}>
+              <HistoryPanel
+                ref={historyRef}
+                repo={repo}
+                selectedCommitId={selectedCommit?.id ?? null}
+                onSelect={pickCommit}
+                onMenu={(commit, pos) => openCommitMenu(repo, commit, pos, menuCallbacks)}
+                onRefMenu={(refName, pos) => openReferenceMenu(repo, refName, pos, menuCallbacks)}
+                onBranch={(refName) => void branchActions.activateBranch(refName)}
+                onDrop={branchActions.handleRevisionDrop}
+              />
+            </div>
+
+            {viewer.centerView?.kind === 'diff' && (
+              <DiffPane
+                path={viewer.centerView.path}
+                diff={viewer.centerView.diff}
+                change={viewer.centerView.change}
+                onClose={viewer.closeCenterView}
+                onApply={(lines) => void viewer.applyDiffSelection(lines)}
+              />
+            )}
+
+            {viewer.centerView?.kind === 'conflict' && (
+              <ConflictPane
+                session={viewer.centerView.session}
+                onClose={viewer.closeCenterView}
+                onSave={(choices) => void viewer.saveConflictChoices(choices)}
+              />
+            )}
+          </div>
         }
         details={
           selectedCommit ? (
@@ -259,11 +308,12 @@ export function Workspace({
               commit={selectedCommit}
               filterInputRef={fileFilterRef}
               onClose={() => pickCommit(null)}
-              onViewFile={(filePath) =>
-                void actions.openDiff(filePath, () =>
+              onViewFile={(filePath) => {
+                if (panelWidth < SINGLE_PANE_WIDTH) setShowDetails(false)
+                void viewer.openDiff(filePath, () =>
                   api.commitFileDiff(repo.root, selectedCommit.id, filePath),
                 )
-              }
+              }}
             />
           ) : (
             <ChangesSidebar
@@ -273,12 +323,13 @@ export function Workspace({
               filterInputRef={fileFilterRef}
               onMessageChange={setCommitMessage}
               onAmendChange={setAmend}
-              onMoveFiles={(files) => void actions.moveFiles(files)}
+              onMoveFiles={(files) => void viewer.moveFiles(files)}
               onViewFile={(change) => {
+                if (panelWidth < SINGLE_PANE_WIDTH) setShowDetails(false)
                 if (change.status === 'U') {
-                  void actions.openConflict(change)
+                  void viewer.openConflict(change)
                 } else {
-                  void actions.openDiff(
+                  void viewer.openDiff(
                     change.path,
                     () => api.workingDiff(repo.root, change),
                     change,
@@ -286,7 +337,7 @@ export function Workspace({
                 }
               }}
               onCommit={(text, isAmend) =>
-                void actions.execute(
+                void branchActions.execute(
                   [
                     'commit',
                     ...(isAmend ? ['--amend'] : []),
@@ -296,11 +347,11 @@ export function Workspace({
                 )
               }
               onContinueOperation={() => {
-                if (repo.operation) void actions.execute([repo.operation, '--continue'])
+                if (repo.operation) void branchActions.execute([repo.operation, '--continue'])
               }}
               onAbortOperation={() => {
                 if (repo.operation) {
-                  void actions.execute([repo.operation, '--abort'], {
+                  void branchActions.execute([repo.operation, '--abort'], {
                     confirm: `Abort ${repo.operation} and discard conflict resolutions?`,
                   })
                 }
@@ -312,59 +363,38 @@ export function Workspace({
 
       <WorkspaceStatusBar path={path} repo={repo} />
 
-      {actions.diffDialog && (
-        <DiffModal
-          path={actions.diffDialog.path}
-          diff={actions.diffDialog.diff}
-          change={actions.diffDialog.change}
-          onClose={() => actions.setDiffDialog(null)}
-          onApply={(lines) => void actions.applyDiffSelection(lines)}
-        />
-      )}
-
-      {actions.conflictDialog && (
-        <ConflictModal
-          session={actions.conflictDialog.session}
-          onClose={() => actions.setConflictDialog(null)}
-          onSave={(choices) => void actions.saveConflictChoices(choices)}
-        />
-      )}
-
-      {actions.pushDialog && (
+      {branchActions.pushDialog && (
         <PushDialog
           repo={repo}
-          source={actions.pushDialog.source}
-          initialRemote={actions.pushDialog.remote}
-          onClose={() => actions.setPushDialog(null)}
-          onConfirm={(plan) => void actions.confirmPush(plan)}
+          source={branchActions.pushDialog.source}
+          initialRemote={branchActions.pushDialog.remote}
+          onClose={() => branchActions.setPushDialog(null)}
+          onConfirm={(plan) => void branchActions.confirmPush(plan)}
         />
       )}
 
-      {actions.compareDialog && (
+      {branchActions.compareDialog && (
         <ComparisonModal
           repoRoot={repo.root}
-          action={actions.compareDialog}
-          onClose={() => actions.setCompareDialog(null)}
-          onViewFile={(filePath) =>
-            void actions.openDiff(filePath, () =>
-              api.compareFileDiff(
-                repo.root,
-                actions.compareDialog!.target.id,
-                actions.compareDialog!.source.id,
-                filePath,
-              ),
+          action={branchActions.compareDialog}
+          onClose={() => branchActions.setCompareDialog(null)}
+          onViewFile={(filePath) => {
+            const cmp = branchActions.compareDialog!
+            branchActions.setCompareDialog(null)
+            void viewer.openDiff(filePath, () =>
+              api.compareFileDiff(repo.root, cmp.target.id, cmp.source.id, filePath),
             )
-          }
+          }}
         />
       )}
 
-      {actions.trackingBranches && (
+      {branchActions.trackingBranches && (
         <TrackingBranchModal
-          branches={actions.trackingBranches}
-          onClose={() => actions.setTrackingBranches(null)}
+          branches={branchActions.trackingBranches}
+          onClose={() => branchActions.setTrackingBranches(null)}
           onSelect={(localRef) => {
-            actions.setTrackingBranches(null)
-            void actions.switchLocalBranch(localRef)
+            branchActions.setTrackingBranches(null)
+            void branchActions.switchLocalBranch(localRef)
           }}
         />
       )}

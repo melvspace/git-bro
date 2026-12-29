@@ -1,6 +1,7 @@
 import type { RepositorySnapshot, Revision } from '@git-bro/contracts'
 import { ArrowUp, GitBranch } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { ModalDialog } from '../../components/ui/ModalDialog'
 
 export interface PushPlan {
   readonly source: Revision
@@ -37,17 +38,6 @@ export function PushDialog({
   )
   const [track, setTrack] = useState(!upstream)
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
-
   const target = branch.trim()
   const known = Boolean(repo.refs[`refs/remotes/${remote}/${target}`])
   const unchanged = upstream?.remote === remote && upstream?.branch === target
@@ -55,25 +45,12 @@ export function PushDialog({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!target) return
-    onConfirm({
-      source,
-      remote,
-      branch: target,
-      track: track && !unchanged,
-    })
+    onConfirm({ source, remote, branch: target, track: track && !unchanged })
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-[440px] rounded-lg border border-border bg-panel shadow-2xl"
-      >
+    <ModalDialog open={true} onClose={onClose} className="w-[calc(100vw-2rem)] max-w-[440px]">
+      <form onSubmit={handleSubmit}>
         <div className="px-5 pt-4.5">
           <h2 className="text-[16px] font-semibold text-ink">Push branch</h2>
         </div>
@@ -151,6 +128,6 @@ export function PushDialog({
           </button>
         </div>
       </form>
-    </div>
+    </ModalDialog>
   )
 }
