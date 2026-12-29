@@ -1,12 +1,9 @@
 import crypto from 'node:crypto'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron'
 import { startServer, type RunningServer } from '@git3/server'
 import { IPC_CHANNELS, type DesktopBootstrap, type PickDirectoryOptions } from './ipc-channels.js'
 import { readInitialWindowSize } from './window-scale.js'
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 let server: RunningServer | null = null
 let mainWindow: BrowserWindow | null = null
@@ -33,7 +30,8 @@ function setupAppMenu() {
 
 async function createWindow() {
   const { width, height } = await readInitialWindowSize()
-  const iconPath = path.resolve(__dirname, '../assets/icon.png')
+  const appPath = app.getAppPath()
+  const iconPath = path.join(appPath, 'assets/icon.png')
 
   mainWindow = new BrowserWindow({
     width,
@@ -45,7 +43,7 @@ async function createWindow() {
     backgroundColor: '#17181b',
     show: false,
     webPreferences: {
-      preload: path.resolve(__dirname, 'preload.cjs'),
+      preload: path.join(appPath, 'dist/preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
@@ -64,7 +62,7 @@ async function createWindow() {
   if (devUrl) {
     await mainWindow.loadURL(devUrl)
   } else {
-    const indexHtml = path.resolve(__dirname, '../../web/dist/index.html')
+    const indexHtml = path.resolve(appPath, '../web/dist/index.html')
     await mainWindow.loadFile(indexHtml)
   }
 }

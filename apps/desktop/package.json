@@ -3,10 +3,10 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "main": "./dist/main.js",
+  "main": "./dist/main.cjs",
   "scripts": {
     "dev": "tsx src/dev.ts",
-    "build": "esbuild src/main.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/main.js && esbuild src/preload.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist/preload.cjs",
+    "build": "esbuild src/main.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist/main.cjs && esbuild src/preload.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist/preload.cjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "pnpm --filter @git3/contracts build && pnpm --filter @git3/server build && pnpm --filter @git3/web build && pnpm build && electron .",
     "test": "vitest run --passWithNoTests"

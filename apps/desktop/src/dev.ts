@@ -46,10 +46,13 @@ process.on('SIGTERM', cleanup)
 
 await waitForUrl(webUrl)
 
+const electronEnv: NodeJS.ProcessEnv = { ...process.env, GIT3_WEB_URL: webUrl }
+delete electronEnv.ELECTRON_RUN_AS_NODE
+
 const electron = spawn('pnpm', ['--filter', '@git3/desktop', 'exec', 'electron', '.'], {
   cwd: rootDir,
   stdio: 'inherit',
-  env: { ...process.env, GIT3_WEB_URL: webUrl },
+  env: electronEnv,
 })
 
 electron.on('close', (code) => {
