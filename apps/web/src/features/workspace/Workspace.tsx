@@ -1,4 +1,4 @@
-import type { Commit, RepositorySnapshot, Worktree } from '@git-bro/contracts'
+import type { Commit, RepositorySnapshot, RevisionAction, Worktree } from '@git-bro/contracts'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
@@ -7,7 +7,7 @@ import { notify } from '../../state/toast-store'
 import { ChangesSidebar } from '../changes/ChangesSidebar'
 import { ConflictPane } from '../conflict/ConflictPane'
 import { CommitDetailsPanel } from '../details/CommitDetailsPanel'
-import { ComparisonModal } from '../dialogs/ComparisonModal'
+import { ComparisonPanel } from '../details/ComparisonPanel'
 import { PushDialog } from '../dialogs/PushDialog'
 import { TrackingBranchModal } from '../dialogs/TrackingBranchModal'
 import { DiffPane } from '../diff/DiffPane'
@@ -30,6 +30,11 @@ import {
 import { WorkspaceStatusBar } from './WorkspaceStatusBar'
 import { WorkspaceToolbar } from './WorkspaceToolbar'
 
+type RightPaneMode =
+  | { readonly kind: 'changes' }
+  | { readonly kind: 'commit'; readonly commit: Commit }
+  | { readonly kind: 'compare'; readonly action: RevisionAction }
+
 export function Workspace({
   path,
   active,
@@ -49,7 +54,7 @@ export function Workspace({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [selectedCommit, setSelectedCommit] = useState<Commit | null>(null)
+  const [rightMode, setRightMode] = useState<RightPaneMode>({ kind: 'changes' })
   const [commitMessage, setCommitMessage] = useState('')
   const [amend, setAmend] = useState(false)
   const [showRefs, setShowRefs] = useState(true)
@@ -119,19 +124,25 @@ export function Workspace({
   const viewer = useCenterViewer({ repoPath: path, perform })
 
   const clearSelection = useCallback(() => {
-    setSelectedCommit(null)
+    setRightMode({ kind: 'changes' })
     viewer.closeCenterView()
   }, [viewer])
 
   const pickCommit = useCallback(
     (commit: Commit | null) => {
-      setSelectedCommit(commit)
+      setRightMode(commit ? { kind: 'commit', commit } : { kind: 'changes' })
       setOverlay(false)
       setShowDetails(true)
       if (commit === null) viewer.closeCenterView()
     },
     [viewer],
   )
+
+  const startCompare = useCallback((action: RevisionAction) => {
+    setRightMode({ kind: 'compare', action })
+    setOverlay(false)
+    setShowDetails(true)
+  }, [])
 
   const resetCommitForm = useCallback(() => {
     setCommitMessage('')
@@ -146,6 +157,7 @@ export function Workspace({
     onClearSelection: clearSelection,
     onResetCommitForm: resetCommitForm,
     onEnsureDetailsVisible: () => setShowDetails(true),
+    onStartCompare: startCompare,
     onOpenWorktree,
   })
 
@@ -212,6 +224,8 @@ export function Workspace({
     else setShowRefs((v) => !v)
   }
 
+  const selectedCommitId = rightMode.kind === 'commit' ? rightMode.commit.id : null
+
   return (
     <div
       className={[
@@ -252,7 +266,7 @@ export function Workspace({
         references={
           <ReferencePanel
             repo={repo}
-            changesSelected={selectedCommit === null}
+            changesSelected={rightMode.kind === 'changes'}
             onChanges={() => pickCommit(null)}
             onRef={(refName) => {
               viewer.closeCenterView()
@@ -272,7 +286,7 @@ export function Workspace({
               <HistoryPanel
                 ref={historyRef}
                 repo={repo}
-                selectedCommitId={selectedCommit?.id ?? null}
+                selectedCommitId={selectedCommitId}
                 onSelect={pickCommit}
                 onMenu={(commit, pos) => openCommitMenu(repo, commit, pos, menuCallbacks)}
                 onRefMenu={(refName, pos) => openReferenceMenu(repo, refName, pos, menuCallbacks)}
@@ -301,17 +315,36 @@ export function Workspace({
           </div>
         }
         details={
-          selectedCommit ? (
+          rightMode.kind === 'commit' ? (
             <CommitDetailsPanel
-              key={selectedCommit.id}
+              key={rightMode.commit.id}
               repoRoot={repo.root}
-              commit={selectedCommit}
+              commit={rightMode.commit}
               filterInputRef={fileFilterRef}
               onClose={() => pickCommit(null)}
               onViewFile={(filePath) => {
                 if (panelWidth < SINGLE_PANE_WIDTH) setShowDetails(false)
                 void viewer.openDiff(filePath, () =>
-                  api.commitFileDiff(repo.root, selectedCommit.id, filePath),
+                  api.commitFileDiff(repo.root, rightMode.commit.id, filePath),
+                )
+              }}
+            />
+          ) : rightMode.kind === 'compare' ? (
+            <ComparisonPanel
+              key={`${rightMode.action.target.id}:${rightMode.action.source.id}`}
+              repoRoot={repo.root}
+              action={rightMode.action}
+              filterInputRef={fileFilterRef}
+              onClose={() => pickCommit(null)}
+              onViewFile={(filePath) => {
+                if (panelWidth < SINGLE_PANE_WIDTH) setShowDetails(false)
+                void viewer.openDiff(filePath, () =>
+                  api.compareFileDiff(
+                    repo.root,
+                    rightMode.action.target.id,
+                    rightMode.action.source.id,
+                    filePath,
+                  ),
                 )
               }}
             />
@@ -370,21 +403,6 @@ export function Workspace({
           initialRemote={branchActions.pushDialog.remote}
           onClose={() => branchActions.setPushDialog(null)}
           onConfirm={(plan) => void branchActions.confirmPush(plan)}
-        />
-      )}
-
-      {branchActions.compareDialog && (
-        <ComparisonModal
-          repoRoot={repo.root}
-          action={branchActions.compareDialog}
-          onClose={() => branchActions.setCompareDialog(null)}
-          onViewFile={(filePath) => {
-            const cmp = branchActions.compareDialog!
-            branchActions.setCompareDialog(null)
-            void viewer.openDiff(filePath, () =>
-              api.compareFileDiff(repo.root, cmp.target.id, cmp.source.id, filePath),
-            )
-          }}
         />
       )}
 

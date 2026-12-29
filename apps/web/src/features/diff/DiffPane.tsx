@@ -1,6 +1,6 @@
 import { Patch, type Change, type Hunk } from '@git-bro/contracts'
 import { ArrowLeft, Columns2, Rows2, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePreferencesStore } from '../../state/preferences-store'
 import { DiffHunkHeader, DiffLine } from './DiffLineRow'
 
@@ -17,36 +17,45 @@ export function DiffPane({
   onClose: () => void
   onApply: (selectedLines: number[]) => void
 }) {
+  const containerRef = useRef<HTMLElement | null>(null)
   const patch = useMemo(() => new Patch(diff), [diff])
   const [selected, setSelected] = useState<Set<number>>(() => new Set())
   const [split, setSplit] = useState<boolean>(
     () => usePreferencesStore.getState().getInt('splitDiff') === 1,
   )
-  const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth)
+  const [paneWidth, setPaneWidth] = useState(800)
 
   useEffect(() => {
     setSelected(new Set())
   }, [path, diff])
 
   useEffect(() => {
-    const onResize = () => setViewportWidth(window.innerWidth)
+    const el = containerRef.current
+    if (!el) return
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.contentRect.width > 0) setPaneWidth(entry.contentRect.width)
+      }
+    })
+    observer.observe(el)
+    if (el.clientWidth > 0) setPaneWidth(el.clientWidth)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
         onClose()
       }
     }
-    window.addEventListener('resize', onResize)
     window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('resize', onResize)
-      window.removeEventListener('keydown', onKeyDown)
-    }
+    return () => window.removeEventListener('keydown', onKeyDown)
   }, [onClose])
 
   const selectable = change?.status === 'M' && patch.selectable
   const verb = change?.staged ? 'Unstage' : 'Stage'
-  const sideBySide = split && viewportWidth >= 600
+  const sideBySide = split && paneWidth >= 600
 
   const toggleLine = (idx: number) => {
     setSelected((prev) => {
@@ -81,7 +90,7 @@ export function DiffPane({
   }
 
   return (
-    <section className="flex h-full min-w-0 flex-1 flex-col bg-base">
+    <section ref={containerRef} className="flex h-full min-w-0 flex-1 flex-col bg-base">
       <div className="flex h-9 shrink-0 items-center gap-1.5 bg-panel px-2">
         <button
           type="button"
@@ -102,14 +111,14 @@ export function DiffPane({
           {path}
         </span>
 
-        {viewportWidth > 520 && patch.hunks.size > 0 && (
+        {paneWidth > 520 && patch.hunks.size > 0 && (
           <span className="flex shrink-0 items-center gap-2 pr-1 font-mono text-[12px] tabular-nums">
             <span className="text-green">+{patch.insertions}</span>
             <span className="text-accent">-{patch.deletions}</span>
           </span>
         )}
 
-        {viewportWidth >= 600 && (
+        {paneWidth >= 600 && (
           <button
             type="button"
             onClick={toggleLayout}

@@ -38,6 +38,17 @@ export function ConflictPane({
     setPreview(false)
   }, [session.path, session.originalHash, session.blocks.length])
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
   const resolvedCount = choices.filter((c) => c !== null).length
   const ready = resolvedCount === blocks.length
   const currentBlock = blocks[index] ?? blocks[0]!

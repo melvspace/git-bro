@@ -27,6 +27,7 @@ export function useBranchActions({
   onClearSelection,
   onResetCommitForm,
   onEnsureDetailsVisible,
+  onStartCompare,
   onOpenWorktree,
 }: {
   repoPath: string
@@ -36,10 +37,10 @@ export function useBranchActions({
   onClearSelection: () => void
   onResetCommitForm: () => void
   onEnsureDetailsVisible: () => void
+  onStartCompare: (action: RevisionAction) => void
   onOpenWorktree: (wt: Worktree) => Promise<void>
 }) {
   const [pushDialog, setPushDialog] = useState<PushDialogState | null>(null)
-  const [compareDialog, setCompareDialog] = useState<RevisionAction | null>(null)
   const [trackingBranches, setTrackingBranches] = useState<string[] | null>(null)
 
   const execute = useCallback(
@@ -168,7 +169,7 @@ export function useBranchActions({
     async (action: RevisionAction) => {
       if (!repo) return
       if (action.kind === 'compare') {
-        setCompareDialog(action)
+        onStartCompare(action)
         return
       }
 
@@ -224,7 +225,7 @@ export function useBranchActions({
         notify(`${action.title} completed`)
       })
     },
-    [repo, offerWorktree, perform, onClearSelection, onEnsureDetailsVisible],
+    [repo, offerWorktree, perform, onClearSelection, onEnsureDetailsVisible, onStartCompare],
   )
 
   const handleRevisionDrop = useCallback(
@@ -259,8 +260,6 @@ export function useBranchActions({
   return {
     pushDialog,
     setPushDialog,
-    compareDialog,
-    setCompareDialog,
     trackingBranches,
     setTrackingBranches,
     execute,
