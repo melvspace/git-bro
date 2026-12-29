@@ -28,7 +28,6 @@ class _WorkspaceState extends ConsumerState<Workspace> {
   final search = FocusNode();
   final message = TextEditingController();
   late final AppLifecycleListener lifecycle;
-  int limit = 500;
   bool busy = false;
   bool amend = false;
   Commit? selected;
@@ -36,7 +35,7 @@ class _WorkspaceState extends ConsumerState<Workspace> {
   bool showDetails = true;
 
   late final git = Git(widget.path);
-  (String, int) get key => (widget.path, limit);
+  (String, int) get key => (widget.path, 500);
 
   @override
   void initState() {
@@ -178,6 +177,7 @@ class _WorkspaceState extends ConsumerState<Workspace> {
           ref,
         ], confirm: 'Replay ${repo.branch} on $name?'),
       },
+      'Show history': () => history.currentState?.showRef(ref),
       'Create branch here': () => named('branch', ref),
       if (local)
         'Rename branch': () async {
@@ -260,9 +260,7 @@ class _WorkspaceState extends ConsumerState<Workspace> {
     changesSelected: selected == null,
     onMenu: (ref) => refsMenu(repo, ref),
     onRef: (ref) {
-      if (history.currentState?.reveal(repo.refs[ref]!) != true) {
-        notice(context, 'Load older commits to reveal this reference.');
-      }
+      history.currentState?.reveal(ref);
     },
     onStash: (stash) => menu(repo.stashes[stash]!, {
       'View changes': () =>
@@ -527,9 +525,6 @@ class _WorkspaceState extends ConsumerState<Workspace> {
                               onDrop: drop,
                               onRefMenu: (ref) => refsMenu(repo, ref),
                               search: search,
-                              onMore: !repo.hasMore
-                                  ? null
-                                  : () => setState(() => limit += 500),
                               onMenu: (commit) => menu(commit.subject, {
                                 'Copy commit hash': () => Clipboard.setData(
                                   ClipboardData(text: commit.id),
@@ -582,7 +577,7 @@ class _WorkspaceState extends ConsumerState<Workspace> {
                       ),
                     ),
                     Text(
-                      '${repo.commits.length} commits loaded',
+                      repo.upstream ?? repo.branch,
                       style: const TextStyle(color: muted, fontSize: 11),
                     ),
                   ],

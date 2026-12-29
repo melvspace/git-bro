@@ -30,21 +30,23 @@ class Git {
 
   final String root;
 
+  Future<Process> _start(List<String> args) => Process.start(
+    'git',
+    ['--no-pager', '--literal-pathspecs', '-c', 'color.ui=false', ...args],
+    workingDirectory: root,
+    environment: {
+      'GIT_TERMINAL_PROMPT': '0',
+      'GIT_EDITOR': 'true',
+      'GIT_OPTIONAL_LOCKS': '0',
+    },
+  );
+
   Future<String> run(
     List<String> args, {
     String? input,
     Set<int> allowed = const {0},
   }) async {
-    final process = await Process.start(
-      'git',
-      ['--no-pager', '--literal-pathspecs', '-c', 'color.ui=false', ...args],
-      workingDirectory: root,
-      environment: {
-        'GIT_TERMINAL_PROMPT': '0',
-        'GIT_EDITOR': 'true',
-        'GIT_OPTIONAL_LOCKS': '0',
-      },
-    );
+    final process = await _start(args);
     const decoder = Utf8Decoder(allowMalformed: true);
     final output = process.stdout.transform(decoder).join();
     final errors = process.stderr.transform(decoder).join();
@@ -162,16 +164,103 @@ class Commit {
   final List<String> parents;
 }
 
+typedef LogPage = ({List<Commit> commits, int? next});
+
+class LogRequest {
+  const LogRequest(
+    this.root, {
+    this.offset = 0,
+    this.limit = 500,
+    this.query = '',
+    this.revision,
+    this.matchingRefs = const {},
+  });
+
+  final String root, query;
+  final int offset, limit;
+  final String? revision;
+  final Set<String> matchingRefs;
+
+  Future<LogPage> load() => Isolate.run(_read);
+
+  Future<LogPage> _read() async {
+    final filter = query.trim().toLowerCase();
+    final process = await Git(root)._start([
+      'log',
+      '--no-show-signature',
+      '--no-notes',
+      '--no-decorate',
+      '--topo-order',
+      '--skip=$offset',
+      if (filter.isEmpty) '--max-count=${limit + 1}',
+      '--format=%H%x00%P%x00%an%x00%as%x00%s',
+      if (revision == null) ...[
+        '--branches',
+        '--tags',
+        '--remotes',
+        '--ignore-missing',
+        'HEAD',
+      ] else
+        revision!,
+      '--',
+    ]);
+    const decoder = Utf8Decoder(allowMalformed: true);
+    final errors = process.stderr.transform(decoder).join();
+    final lines = process.stdout
+        .transform(decoder)
+        .transform(const LineSplitter());
+    final commits = <Commit>[];
+    var cursor = offset;
+    int? next;
+    await process.stdin.close();
+
+    try {
+      await for (final line in lines) {
+        final fields = line.split('\x00');
+
+        if (fields.length < 5) continue;
+
+        final matches =
+            filter.isEmpty ||
+            fields[0].startsWith(filter) ||
+            matchingRefs.contains(fields[0]) ||
+            fields[2].toLowerCase().contains(filter) ||
+            fields[4].toLowerCase().contains(filter);
+
+        if (matches && commits.length == limit) {
+          // Keep the index of the first matching commit we did not consume.
+          next = cursor;
+          break;
+        }
+
+        if (matches) commits.add(Commit(fields));
+
+        cursor++;
+      }
+    } finally {
+      if (next != null) process.kill();
+    }
+
+    final code = await process.exitCode;
+    final error = await errors;
+
+    if (next == null && code != 0) throw GitError(error.trim());
+
+    return (commits: commits, next: next);
+  }
+}
+
 class Repository extends Git {
   Repository._(super.root);
 
   late final String branch;
-  final commits = <Commit>[];
+  late final LogPage firstPage;
+  List<Commit> get commits => firstPage.commits;
   final refs = <String, String>{};
   final stashes = <String, String>{};
   late final WorkingTree tree;
   Iterable<Change> get changes => tree.staged.followedBy(tree.unstaged);
-  bool hasMore = false;
+  bool get hasMore => firstPage.next != null;
   String? operation;
   String? upstream;
   String? head;
@@ -189,70 +278,65 @@ class Repository extends Git {
   static Future<Repository> _read(String directory, int limit) async {
     final path = await Git(directory).run(['rev-parse', '--show-toplevel']);
     final repo = Repository._(path.replaceFirst(RegExp(r'\r?\n$'), ''));
-    final results = await Future.wait([
-      repo.run(['status', '--porcelain=v1', '-uall', '-z', '--no-renames']),
-      repo.run([
-        'log',
-        '--branches',
-        '--tags',
-        '--remotes',
-        '--ignore-missing',
-        '--topo-order',
-        '--max-count=${limit + 1}',
-        '--format=%H%x00%P%x00%an%x00%as%x00%s',
-        '-z',
-        'HEAD',
-        '--',
-      ]),
-      repo.run([
-        'for-each-ref',
-        '--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream:short)%00%(symref)',
-        'refs/heads',
-        'refs/remotes',
-        'refs/tags',
-      ]),
-      repo.run(['stash', 'list', '--format=%gd%x00%gs']),
-      repo.run(['rev-parse', '--absolute-git-dir']),
-      repo.run(['branch', '--show-current']),
-      repo.run(['rev-parse', '--verify', '--quiet', 'HEAD'], allowed: {0, 1}),
-      repo.run(['remote']),
+    await Future.wait<void>([
+      LogRequest(repo.root, limit: limit)._read().then((page) {
+        repo.firstPage = page;
+      }),
+      repo
+          .run(['status', '--porcelain=v1', '-uall', '-z', '--no-renames'])
+          .then((raw) {
+            repo.tree = WorkingTree.parse(raw);
+          }),
+      repo.run(['stash', 'list', '--format=%gd%x00%gs']).then((raw) {
+        for (final line in const LineSplitter().convert(raw)) {
+          final parts = line.split('\x00');
+          repo.stashes[parts.first] = parts.last;
+        }
+      }),
+      repo
+          .run(['rev-parse', '--absolute-git-dir'])
+          .then((path) => repo._readOperation(path.trimRight())),
+      repo.run(['branch', '--show-current']).then((raw) {
+        repo.branch = raw.trim().isEmpty ? 'Detached HEAD' : raw.trim();
+      }),
+      repo
+          .run(['rev-parse', '--verify', '--quiet', 'HEAD'], allowed: {0, 1})
+          .then((raw) {
+            repo.head = raw.isEmpty ? null : raw.trim();
+          }),
+      repo.run(['remote']).then((raw) {
+        repo.remotes.addAll(const LineSplitter().convert(raw));
+        repo.remotes.sort((a, b) => b.length.compareTo(a.length));
+      }),
+      repo._readRefs(),
     ]);
 
-    final branch = results[5].trim();
-    repo.branch = branch.isEmpty ? 'Detached HEAD' : branch;
-    repo.tree = WorkingTree.parse(results[0]);
-    repo.head = results[6].isEmpty ? null : results[6].trim();
-    repo.remotes.addAll(const LineSplitter().convert(results[7]));
-    repo.remotes.sort((a, b) => b.length.compareTo(a.length));
+    return repo;
+  }
 
-    final fields = results[1].split('\x00');
+  Future<void> _readRefs() async {
+    final raw = await run([
+      'for-each-ref',
+      '--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream:short)%00%(symref)%00%(HEAD)',
+      'refs/heads',
+      'refs/remotes',
+      'refs/tags',
+    ]);
 
-    for (var i = 0; i + 4 < fields.length; i += 5) {
-      if (repo.commits.length == limit) {
-        repo.hasMore = true;
-        break;
-      }
-
-      repo.commits.add(Commit(fields.sublist(i, i + 5)));
-    }
-
-    for (final line in const LineSplitter().convert(results[2])) {
+    for (final line in const LineSplitter().convert(raw)) {
       final parts = line.split('\x00');
 
-      if (parts.last.isNotEmpty) continue;
+      if (parts[4].isNotEmpty) continue;
 
-      repo.refs[parts.first] = parts[2].isEmpty ? parts[1] : parts[2];
+      refs[parts.first] = parts[2].isEmpty ? parts[1] : parts[2];
 
-      if (parts.first == 'refs/heads/${repo.branch}' && parts[3].isNotEmpty) {
-        repo.upstream = parts[3];
+      if (parts.last == '*' && parts[3].isNotEmpty) {
+        upstream = parts[3];
       }
     }
+  }
 
-    for (final line in const LineSplitter().convert(results[3])) {
-      final parts = line.split('\x00');
-      repo.stashes[parts.first] = parts.last;
-    }
-
+  Future<void> _readOperation(String gitDir) async {
     const operations = {
       'rebase-merge': 'rebase',
       'rebase-apply': 'rebase',
@@ -262,15 +346,13 @@ class Repository extends Git {
     };
 
     for (final marker in operations.keys) {
-      final type = await FileSystemEntity.type('${results[4].trim()}/$marker');
+      final type = await FileSystemEntity.type('$gitDir/$marker');
 
       if (type != FileSystemEntityType.notFound) {
-        repo.operation = operations[marker];
+        operation = operations[marker];
         break;
       }
     }
-
-    return repo;
   }
 }
 

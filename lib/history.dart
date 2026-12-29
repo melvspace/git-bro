@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -18,12 +20,12 @@ class GraphRow {
   final List<String> before, after;
 }
 
-List<GraphRow> layout(List<Commit> history) {
-  final lanes = <String>[];
+List<GraphRow> layout(List<Commit> history, {List<String> initial = const []}) {
+  final lanes = [...initial];
+  var before = initial;
   final rows = <GraphRow>[];
 
   for (final commit in history) {
-    final before = [...lanes];
     var index = lanes.indexOf(commit.id);
 
     if (index < 0) {
@@ -38,14 +40,18 @@ List<GraphRow> layout(List<Commit> history) {
       if (!lanes.contains(parent)) lanes.insert(next++, parent);
     }
 
-    rows.add(GraphRow(commit, index, before, [...lanes]));
+    final after = [...lanes];
+    rows.add(GraphRow(commit, index, before, after));
+    before = after;
   }
 
   return rows;
 }
 
 class GraphPainter extends CustomPainter {
-  GraphPainter(this.row);
+  GraphPainter(this.row, this.lanes);
+
+  final int lanes;
 
   final GraphRow row;
 
@@ -56,7 +62,10 @@ class GraphPainter extends CustomPainter {
       ..strokeWidth = 2
       ..style = PaintingStyle.stroke;
 
-    double x(int index) => 16 + 13.0 * index;
+    final spacing = math.min(13.0, (size.width - 26) / math.max(1, lanes - 1));
+    final outputs = {for (final (i, id) in row.after.indexed) id: i};
+
+    double x(int index) => 14 + spacing * index;
 
     void connect(int from, int to, double start) {
       final path = Path()
@@ -72,25 +81,26 @@ class GraphPainter extends CustomPainter {
         pen.color = colors[i % colors.length];
         canvas.drawLine(Offset(x(i), 0), Offset(x(i), middle), pen);
       } else {
-        connect(i, row.after.indexOf(id), 0);
+        connect(i, outputs[id]!, 0);
       }
     }
 
     for (final parent in row.commit.parents) {
-      connect(row.lane, row.after.indexOf(parent), middle);
+      connect(row.lane, outputs[parent]!, middle);
     }
 
     final center = Offset(x(row.lane), middle);
     pen
       ..color = colors[row.lane % colors.length]
       ..style = PaintingStyle.fill;
-    canvas.drawCircle(center, 5, pen);
+    canvas.drawCircle(center, row.commit.parents.length > 1 ? 6 : 4.5, pen);
     pen.color = base;
     canvas.drawCircle(center, 2, pen);
   }
 
   @override
-  bool shouldRepaint(GraphPainter oldDelegate) => oldDelegate.row != row;
+  bool shouldRepaint(GraphPainter oldDelegate) =>
+      oldDelegate.row != row || oldDelegate.lanes != lanes;
 }
 
 class History extends StatefulWidget {
@@ -99,7 +109,6 @@ class History extends StatefulWidget {
     required this.repo,
     required this.selected,
     required this.onSelect,
-    required this.onMore,
     required this.onMenu,
     required this.search,
     required this.onRefMenu,
@@ -110,7 +119,6 @@ class History extends StatefulWidget {
   final String? selected;
   final ValueChanged<Commit> onSelect;
   final ValueChanged<Commit> onMenu;
-  final VoidCallback? onMore;
   final FocusNode search;
   final ValueChanged<String> onRefMenu;
   final RevisionDrop onDrop;
@@ -122,26 +130,41 @@ class History extends StatefulWidget {
 class HistoryState extends State<History> {
   final scroll = ScrollController();
   final query = TextEditingController();
-  late List<GraphRow> rows;
-  late double width;
+  final rows = <GraphRow>[];
   final tags = <String, List<String>>{};
+  int lanes = 1;
+  int? next;
+  String? scope;
+  Timer? debounce;
+  int generation = 0;
+  bool loading = false;
+  String? error;
+
+  String get filter => query.text.trim().toLowerCase();
+  double get width => math.max(46, 26 + 13.0 * (lanes - 1));
 
   @override
   void initState() {
     super.initState();
+    scroll.addListener(nearEnd);
     update();
   }
 
   @override
   void didUpdateWidget(History oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final old = oldWidget.repo;
+    final repo = widget.repo;
 
-    if (oldWidget.repo != widget.repo) update();
+    if (old != repo &&
+        (old.head != repo.head ||
+            old.currentRef != repo.currentRef ||
+            !mapEquals(old.refs, repo.refs))) {
+      update();
+    }
   }
 
   void update() {
-    rows = layout(widget.repo.commits);
-    width = rows.fold<double>(56, (w, r) => math.max(w, 38 + 13.0 * r.lane));
     tags.clear();
 
     for (final ref in widget.repo.refs.entries) {
@@ -153,22 +176,128 @@ class HistoryState extends State<History> {
         group.add(ref.key);
       }
     }
+
+    if (!widget.repo.refs.containsKey(scope)) scope = null;
+
+    reset();
   }
 
-  bool reveal(String id) {
-    final index = rows.indexWhere((r) => r.commit.id == id);
+  void append(LogPage page) {
+    final batch = filter.isEmpty
+        ? layout(page.commits, initial: rows.lastOrNull?.after ?? const [])
+        : [
+            for (final commit in page.commits)
+              GraphRow(commit, 0, const [], const []),
+          ];
 
-    if (index < 0) return false;
+    for (final row in batch) {
+      lanes = math.max(lanes, math.max(row.lane + 1, row.after.length));
+    }
 
-    query.clear();
-    widget.onSelect(rows[index].commit);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (scroll.hasClients) {
-        scroll.jumpTo(math.min(index * 36.0, scroll.position.maxScrollExtent));
-      }
+    rows.addAll(batch);
+    next = page.next;
+    loading = false;
+  }
+
+  void reset({bool selectTip = false}) {
+    generation++;
+    debounce?.cancel();
+    rows.clear();
+    next = null;
+    lanes = 1;
+    error = null;
+
+    if (filter.isEmpty && scope == null) {
+      append(widget.repo.firstPage);
+    } else {
+      loading = true;
+      debounce = Timer(
+        filter.isEmpty ? Duration.zero : const Duration(milliseconds: 180),
+        () => loadPage(0, selectTip: selectTip),
+      );
+    }
+  }
+
+  Future<void> loadPage(int offset, {bool selectTip = false}) async {
+    final token = generation;
+    final request = LogRequest(
+      widget.repo.root,
+      offset: offset,
+      query: filter,
+      revision: widget.repo.refs[scope],
+      matchingRefs: {
+        if (filter.isNotEmpty)
+          for (final ref in widget.repo.refs.entries)
+            if (ref.key
+                .split('/')
+                .skip(2)
+                .join('/')
+                .toLowerCase()
+                .contains(filter))
+              ref.value,
+      },
+    );
+    setState(() {
+      loading = true;
+      error = null;
     });
 
-    return true;
+    try {
+      final page = await request.load();
+
+      if (!mounted || token != generation) return;
+
+      setState(() => append(page));
+
+      if (selectTip && page.commits.isNotEmpty) {
+        widget.onSelect(page.commits.first);
+      }
+    } catch (e) {
+      if (!mounted || token != generation) return;
+
+      setState(() {
+        loading = false;
+        error = e.toString();
+      });
+    }
+  }
+
+  void nearEnd() {
+    if (!loading &&
+        error == null &&
+        next != null &&
+        scroll.position.extentAfter < 350) {
+      loadPage(next!);
+    }
+  }
+
+  void search() {
+    if (scroll.hasClients) scroll.jumpTo(0);
+
+    setState(reset);
+  }
+
+  void showRef(String? ref) {
+    if (scroll.hasClients) scroll.jumpTo(0);
+
+    setState(() {
+      scope = ref;
+      query.clear();
+      reset(selectTip: ref != null);
+    });
+  }
+
+  void reveal(String ref) {
+    final index = rows.indexWhere((r) => r.commit.id == widget.repo.refs[ref]);
+
+    if (index < 0 || filter.isNotEmpty) {
+      showRef(ref);
+
+      return;
+    }
+
+    widget.onSelect(rows[index].commit);
+    scroll.jumpTo(math.min(index * 36.0, scroll.position.maxScrollExtent));
   }
 
   Widget badge(String ref, double maxWidth) {
@@ -227,6 +356,7 @@ class HistoryState extends State<History> {
 
   @override
   void dispose() {
+    debounce?.cancel();
     query.dispose();
     scroll.dispose();
     super.dispose();
@@ -234,41 +364,73 @@ class HistoryState extends State<History> {
 
   @override
   Widget build(BuildContext context) {
-    final filter = query.text.toLowerCase();
-    final visible = filter.isEmpty
-        ? rows
-        : rows.where((row) {
-            final c = row.commit;
-
-            return '${c.subject} ${c.author} ${c.id} ${tags[c.id] ?? ''}'
-                .toLowerCase()
-                .contains(filter);
-          }).toList();
-
     return Column(
       children: [
-        TextField(
-          controller: query,
-          focusNode: widget.search,
-          decoration: InputDecoration(
-            hintText: 'Search loaded commits, authors or refs',
-            border: InputBorder.none,
-            prefixIcon: const Icon(Icons.search, size: 18),
-            suffixIcon: filter.isEmpty
-                ? null
-                : IconButton(
-                    onPressed: () => setState(query.clear),
-                    icon: const Icon(Icons.close, size: 16),
-                  ),
-          ),
-          onChanged: (_) => setState(() {}),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: query,
+                focusNode: widget.search,
+                style: const TextStyle(fontSize: 13),
+                decoration: InputDecoration(
+                  hintText: 'Search commits, authors or refs',
+                  border: InputBorder.none,
+                  prefixIcon: const Icon(LucideIcons.search, size: 15),
+                  suffixIcon: filter.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear search',
+                          onPressed: () {
+                            query.clear();
+                            search();
+                          },
+                          icon: const Icon(Icons.close, size: 16),
+                        ),
+                ),
+                onChanged: (_) => search(),
+              ),
+            ),
+            if (loading)
+              const SizedBox.square(
+                dimension: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            else
+              Text(
+                '${rows.length}${next == null ? '' : '+'}',
+                style: mono.copyWith(color: muted),
+              ),
+            const SizedBox(width: 14),
+          ],
         ),
         divider,
-        if (visible.isEmpty)
+        if (scope != null)
+          item(
+            title: scope!.split('/').skip(2).join('/'),
+            icon: LucideIcons.gitBranch,
+            onTap: () => showRef(null),
+            trailing: const Tooltip(
+              message: 'Show all refs',
+              child: Icon(Icons.close, size: 14),
+            ),
+          ),
+        if (error != null)
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  Text(error!),
+                  action('Retry', Icons.refresh, () => loadPage(next ?? 0)),
+                ],
+              ),
+            ),
+          )
+        else if (rows.isEmpty && !loading)
           Padding(
             padding: const EdgeInsets.all(24),
             child: Text(
-              rows.isEmpty ? 'No commits yet' : 'No matching commits',
+              filter.isEmpty ? 'No commits yet' : 'No matching commits',
             ),
           ),
         Expanded(
@@ -276,16 +438,16 @@ class HistoryState extends State<History> {
             builder: (_, box) => ListView.builder(
               controller: scroll,
               itemExtent: 36,
-              itemCount: visible.length + (widget.onMore == null ? 0 : 1),
+              itemCount: rows.length + (next == null ? 0 : 1),
               itemBuilder: (_, i) {
-                if (i == visible.length) {
+                if (i == rows.length) {
                   return TextButton(
-                    onPressed: widget.onMore,
-                    child: const Text('Load older commits'),
+                    onPressed: loading ? null : () => loadPage(next!),
+                    child: Text(loading ? 'Loading…' : 'Load older commits'),
                   );
                 }
 
-                final row = visible[i];
+                final row = rows[i];
                 final commit = row.commit;
                 final refs = tags[commit.id] ?? [];
                 final count = math.min(
@@ -311,7 +473,7 @@ class HistoryState extends State<History> {
                                   math.min(width, box.maxWidth * 0.25),
                                   36,
                                 ),
-                                painter: GraphPainter(row),
+                                painter: GraphPainter(row, lanes),
                               ),
                             ),
                           )
