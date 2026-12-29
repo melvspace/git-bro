@@ -1,36 +1,64 @@
-import { parseConflictDocument, type ConflictSession } from '@git3/contracts'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  Patch,
+  parseConflictDocument,
+  type ConflictSession,
+  type RevisionAction,
+} from '@git3/contracts'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api } from '../api/client'
 import { ConflictPane } from '../features/conflict/ConflictPane'
+import { ComparisonPanel } from '../features/details/ComparisonPanel'
 import { DiffPane } from '../features/diff/DiffPane'
+import { findChangedIndexForLine, mapRangeToPatchIndices } from '../features/diff/patch-selection'
 import { HomeView } from '../features/shell/HomeView'
+
+let mockWidth = 800
+
+class ConfigurableResizeObserver {
+  private cb: ResizeObserverCallback
+  constructor(cb: ResizeObserverCallback) {
+    this.cb = cb
+  }
+  observe(target: Element) {
+    this.cb(
+      [{ target, contentRect: { width: mockWidth, height: 500 } as DOMRectReadOnly } as ResizeObserverEntry],
+      this as unknown as ResizeObserver,
+    )
+  }
+  unobserve() {}
+  disconnect() {}
+}
+
+beforeEach(() => {
+  mockWidth = 800
+  globalThis.ResizeObserver = ConfigurableResizeObserver as unknown as typeof ResizeObserver
+})
 
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
 })
 
 describe('GIT3 UI components', () => {
   it('renders GIT3 branding and recent repositories on HomeView', () => {
     const onOpenRecent = vi.fn()
-    const onRemoveRecent = vi.fn()
-
     render(
       <HomeView
         recent={['/code/alpha', '/code/beta']}
         onOpen={vi.fn()}
         onClone={vi.fn()}
         onOpenRecent={onOpenRecent}
-        onRemoveRecent={onRemoveRecent}
+        onRemoveRecent={vi.fn()}
       />,
     )
 
     expect(screen.getByText('GIT3')).toBeTruthy()
-    expect(screen.getByText('alpha')).toBeTruthy()
     fireEvent.click(screen.getByText('alpha'))
     expect(onOpenRecent).toHaveBeenCalledWith('/code/alpha')
   })
 
-  it('supports inline partial hunk/line selection in DiffPane', () => {
+  it('supports inline partial hunk/line selection and adapts layout to DiffPane container width', () => {
     const diff = [
       'diff --git a/demo.ts b/demo.ts',
       'index 111..222 100644',
@@ -45,6 +73,14 @@ describe('GIT3 UI components', () => {
       '',
     ].join('\n')
 
+    // Verify @pierre/diffs selection-to-Patch index mapping
+    const patch = new Patch(diff)
+    expect(findChangedIndexForLine(patch, 2, 'deletions')).toBe(6)
+    expect(findChangedIndexForLine(patch, 3, 'additions')).toBe(8)
+    expect(
+      Array.from(mapRangeToPatchIndices(patch, { start: 2, end: 3, side: 'additions', endSide: 'additions' })),
+    ).toEqual([7, 8])
+
     const onApply = vi.fn()
     const onClose = vi.fn()
 
@@ -58,7 +94,12 @@ describe('GIT3 UI components', () => {
       />,
     )
 
+    // Wide pane (>= 600px) shows Side by side toggle
+    expect(screen.getByText('Side by side')).toBeTruthy()
     expect(screen.getByText('Stage file')).toBeTruthy()
+
+    // Switch to hunk picker mode and select entire hunk
+    fireEvent.click(screen.getByText('Select hunks'))
     fireEvent.click(screen.getByText('Select hunk'))
     expect(screen.getByText('Stage 3 lines')).toBeTruthy()
     fireEvent.click(screen.getByText('Stage 3 lines'))
@@ -66,9 +107,15 @@ describe('GIT3 UI components', () => {
 
     fireEvent.click(screen.getByText('Graph'))
     expect(onClose).toHaveBeenCalledTimes(1)
+
+    // Narrow pane (< 600px) hides Side by side toggle even if window is wide
+    cleanup()
+    mockWidth = 480
+    render(<DiffPane path="demo.ts" diff={diff} onClose={vi.fn()} onApply={vi.fn()} />)
+    expect(screen.queryByText('Side by side')).toBeNull()
   })
 
-  it('resolves conflicts step by step and previews result inline in ConflictPane', () => {
+  it('resolves conflicts inline in ConflictPane and closes on Escape', () => {
     const raw = 'top\n<<<<<<< HEAD\nmine\n=======\ntheirs\n>>>>>>> feat\nbottom\n'
     const doc = parseConflictDocument(raw)
     const session: ConflictSession = {
@@ -80,7 +127,8 @@ describe('GIT3 UI components', () => {
     }
 
     const onSave = vi.fn()
-    render(<ConflictPane session={session} onClose={vi.fn()} onSave={onSave} />)
+    const onClose = vi.fn()
+    render(<ConflictPane session={session} onClose={onClose} onSave={onSave} />)
 
     expect(screen.getByText(/Conflict 1 of 1/)).toBeTruthy()
     const saveBtn = screen.getByText('Save and stage') as HTMLButtonElement
@@ -92,5 +140,64 @@ describe('GIT3 UI components', () => {
 
     fireEvent.click(saveBtn)
     expect(onSave).toHaveBeenCalledWith(['both'])
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('renders inline ComparisonPanel and allows inspecting multiple files without closing', async () => {
+    vi.spyOn(api, 'compareStats').mockResolvedValue([
+      { path: 'src/a.ts', added: 5, removed: 1 },
+      { path: 'src/b.ts', added: 2, removed: 0 },
+    ])
+
+    const action: RevisionAction = {
+      kind: 'compare',
+      source: {
+        ref: 'refs/heads/feat',
+        id: 'bbbb2222bbbb',
+        merge: false,
+        label: 'feat',
+        local: true,
+        remote: false,
+        tag: false,
+        current: false,
+      },
+      target: {
+        ref: 'refs/heads/main',
+        id: 'aaaa1111aaaa',
+        merge: false,
+        label: 'main',
+        local: true,
+        remote: false,
+        tag: false,
+        current: true,
+      },
+      title: 'Compare main with feat',
+      description: 'Review files',
+      checkout: null,
+      command: [],
+      switches: false,
+    }
+
+    const onViewFile = vi.fn()
+    const onClose = vi.fn()
+
+    render(
+      <ComparisonPanel
+        repoRoot="/repo"
+        action={action}
+        onClose={onClose}
+        onViewFile={onViewFile}
+      />,
+    )
+
+    await waitFor(() => expect(screen.getByText('a.ts')).toBeTruthy())
+    fireEvent.click(screen.getByText('a.ts'))
+    fireEvent.click(screen.getByText('b.ts'))
+
+    expect(onViewFile).toHaveBeenNthCalledWith(1, 'src/a.ts')
+    expect(onViewFile).toHaveBeenNthCalledWith(2, 'src/b.ts')
+    expect(onClose).not.toHaveBeenCalled()
   })
 })

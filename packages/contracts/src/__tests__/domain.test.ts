@@ -7,6 +7,10 @@ import {
   commitRevision,
   computeGraphGeometry,
   getRevisionActions,
+  graphLaneCenter,
+  graphTrackLeft,
+  graphTrackRight,
+  isGraphLaneVisible,
   layoutGraph,
   parseConflictDocument,
   parseNumstat,
@@ -18,6 +22,36 @@ import {
   type Commit,
   type RepositorySnapshot,
 } from '../index.js'
+
+function makeSampleRepo(overrides?: Partial<RepositorySnapshot>): RepositorySnapshot {
+  return {
+    root: '/repo',
+    branch: 'main',
+    currentRef: 'refs/heads/main',
+    head: 'aaaa1111',
+    firstPage: { commits: [], next: null },
+    historyTips: ['aaaa1111', 'bbbb2222'],
+    refs: {
+      'refs/heads/main': 'aaaa1111',
+      'refs/heads/feat/x': 'bbbb2222',
+      'refs/remotes/origin/main': 'aaaa1111',
+      'refs/remotes/origin/feat/x': 'bbbb2222',
+      'refs/tags/v1.0.0': 'aaaa1111',
+    },
+    stashes: { 'stash@{0}': 'WIP on main' },
+    tree: { staged: [], unstaged: [], hasConflicts: false, count: 0 },
+    operation: null,
+    upstream: 'origin/main',
+    tracking: { 'refs/heads/main': { remote: 'origin', branch: 'main' } },
+    ahead: 0,
+    behind: 0,
+    upstreamGone: false,
+    remotes: ['origin'],
+    worktrees: [],
+    canIntegrate: true,
+    ...overrides,
+  }
+}
 
 describe('Patch', () => {
   const sampleDiff = [
@@ -120,19 +154,37 @@ describe('Graph layout & geometry', () => {
     expect(page2[1]!.lane).toBe(full[3]!.lane)
   })
 
-  it('computes initials and geometry reveal offsets', () => {
+  it('computes initials, fit-all compression, edge pinning, and lane reveal', () => {
     expect(authorInitials('Mira Cole')).toBe('MC')
     expect(authorInitials('Eli')).toBe('E')
     expect(authorInitials('   ')).toBe('?')
 
     const geom = computeGraphGeometry(12, 500)
     expect(geom.maxOffset).toBeGreaterThan(0)
-    const offset = revealGraphLane(geom, 10, 0)
-    expect(offset).toBeGreaterThan(0)
+    expect(isGraphLaneVisible(geom, 0, 0)).toBe(true)
+    expect(isGraphLaneVisible(geom, 11, 0)).toBe(false)
+
+    // Revealing a far-right lane scrolls horizontally so it enters the visible track
+    const rightOffset = revealGraphLane(geom, 11, 0)
+    expect(rightOffset).toBeGreaterThan(0)
+    expect(isGraphLaneVisible(geom, 11, rightOffset)).toBe(true)
+    expect(graphTrackLeft(geom, rightOffset)).toBe(geom.gutter)
+
+    // Revealing lane 0 from the far right scrolls back to the left
+    const leftOffset = revealGraphLane(geom, 0, geom.maxOffset)
+    expect(leftOffset).toBeLessThan(geom.maxOffset)
+    expect(isGraphLaneVisible(geom, 0, leftOffset)).toBe(true)
+    expect(graphTrackRight(geom, 0)).toBe(geom.width - geom.gutter)
+
+    // Fit-all mode compresses spacing when natural width exceeds maxWidth
+    const fit = computeGraphGeometry(16, 500, { fitAll: true })
+    expect(fit.maxOffset).toBe(0)
+    expect(fit.spacing).toBeLessThan(geom.spacing)
+    expect(graphLaneCenter(fit, 15)).toBeLessThanOrEqual(fit.width)
   })
 })
 
-describe('Parsers & Revision actions', () => {
+describe('Parsers, RefTree & Revision actions', () => {
   it('parses working tree status, worktrees, and numstat', () => {
     const tree = parseWorkingTree('M  a.ts\0 M b.ts\0?? c.ts\0UU d.ts\0')
     expect(tree.staged).toEqual([{ path: 'a.ts', status: 'M', staged: true }])
@@ -155,49 +207,81 @@ describe('Parsers & Revision actions', () => {
     ])
   })
 
-  it('computes revision actions and ref tree', () => {
-    const repo: RepositorySnapshot = {
-      root: '/repo',
-      branch: 'main',
-      currentRef: 'refs/heads/main',
-      head: 'aaaa1111',
-      firstPage: { commits: [], next: null },
-      historyTips: ['aaaa1111', 'bbbb2222'],
-      refs: {
-        'refs/heads/main': 'aaaa1111',
-        'refs/heads/feat/x': 'bbbb2222',
-        'refs/remotes/origin/main': 'aaaa1111',
-        'refs/tags/v1.0.0': 'aaaa1111',
+  it('builds ref tree with slash-named remotes, worktrees, and search filter', () => {
+    const tree = buildRefTree(
+      ['refs/heads/main', 'refs/heads/feat/ui', 'refs/remotes/team/origin/main', 'refs/tags/v1.0'],
+      { 'stash@{0}': 'WIP ui' },
+      {
+        remotes: ['team/origin'],
+        worktrees: [
+          { path: '/repo', head: '11111111', ref: 'refs/heads/main', locked: false, prunable: false, label: 'main' },
+          { path: '/repo-ui', head: '22222222', ref: 'refs/heads/feat/ui', locked: false, prunable: false, label: 'feat/ui' },
+        ],
       },
-      stashes: { 'stash@{0}': 'WIP on main' },
-      tree: { staged: [], unstaged: [], hasConflicts: false, count: 0 },
-      operation: null,
-      upstream: 'origin/main',
-      tracking: { 'refs/heads/main': { remote: 'origin', branch: 'main' } },
-      ahead: 0,
-      behind: 0,
-      upstreamGone: false,
-      remotes: ['origin'],
-      worktrees: [],
-      canIntegrate: true,
-    }
+    )
 
-    const actions = getRevisionActions(
+    const remoteRoot = tree.roots.get('refs/remotes')!
+    expect(remoteRoot.folders.has('team/origin')).toBe(true)
+    const rows = visibleRefNodes(tree, new Set(['worktrees', 'refs/heads', 'refs/heads/feat']))
+    expect(rows.some((r) => r.worktree?.path === '/repo-ui')).toBe(true)
+    expect(rows.some((r) => r.path === 'refs/heads/feat/ui')).toBe(true)
+
+    const filteredTree = buildRefTree(
+      ['refs/heads/main', 'refs/heads/feat/ui'],
+      { 'stash@{0}': 'WIP ui' },
+      { filter: 'ui' },
+    )
+    const filteredRows = visibleRefNodes(filteredTree, new Set(), true)
+    expect(filteredRows.some((r) => r.path === 'refs/heads/feat/ui')).toBe(true)
+    expect(filteredRows.some((r) => r.path === 'refs/heads/main')).toBe(false)
+  })
+
+  it('computes revision actions across push, merge, squash, rebase, cherry-pick, and compare', () => {
+    const repo = makeSampleRepo()
+
+    const localToLocal = getRevisionActions(
       repo,
       refRevision(repo, 'refs/heads/feat/x'),
       refRevision(repo, 'refs/heads/main'),
     )
-    expect(actions.map((a) => a.kind)).toEqual(['merge', 'squash', 'rebase', 'compare'])
+    expect(localToLocal.map((a) => a.kind)).toEqual(['merge', 'squash', 'rebase', 'compare'])
 
-    const cherry = getRevisionActions(
+    const localToRemote = getRevisionActions(
       repo,
-      commitRevision({ id: 'cccc3333', parents: ['aaaa1111'], author: 'A', date: '2026', subject: 'S' }),
       refRevision(repo, 'refs/heads/main'),
+      refRevision(repo, 'refs/remotes/origin/feat/x'),
     )
-    expect(cherry.map((a) => a.kind)).toEqual(['cherryPick', 'compare'])
+    expect(localToRemote.map((a) => a.kind)).toEqual(['push', 'rebase', 'compare'])
 
-    const tree = buildRefTree(Object.keys(repo.refs), repo.stashes, { remotes: repo.remotes })
-    const rows = visibleRefNodes(tree, new Set(['refs/heads', 'refs/heads/feat']))
-    expect(rows.some((r) => r.path === 'refs/heads/feat/x')).toBe(true)
+    const singleCommit = commitRevision({
+      id: 'cccc3333',
+      parents: ['aaaa1111'],
+      author: 'A',
+      date: '2026',
+      subject: 'S',
+    })
+    expect(
+      getRevisionActions(repo, singleCommit, refRevision(repo, 'refs/heads/main')).map((a) => a.kind),
+    ).toEqual(['cherryPick', 'compare'])
+
+    const mergeCommit = commitRevision({
+      id: 'dddd4444',
+      parents: ['aaaa1111', 'bbbb2222'],
+      author: 'A',
+      date: '2026',
+      subject: 'Merge',
+    })
+    expect(
+      getRevisionActions(repo, mergeCommit, refRevision(repo, 'refs/heads/main')).map((a) => a.kind),
+    ).toEqual(['compare'])
+
+    const blockedRepo = makeSampleRepo({ canIntegrate: false })
+    expect(
+      getRevisionActions(
+        blockedRepo,
+        refRevision(blockedRepo, 'refs/heads/feat/x'),
+        refRevision(blockedRepo, 'refs/heads/main'),
+      ).map((a) => a.kind),
+    ).toEqual(['compare'])
   })
 })
