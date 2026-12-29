@@ -285,6 +285,18 @@ class WorkspaceState extends ConsumerState<Workspace> {
     await runAction(choice);
   }
 
+  Future<void> offerWorktree(Worktree owner) async {
+    final open = await prompt(
+      context,
+      'Open the ${owner.label} worktree?',
+      description:
+          'This branch is checked out at ${owner.path}. Open it to review and run the operation there.',
+      confirm: 'Open worktree',
+    );
+
+    if (open != null && mounted) await navigateWorktree(owner);
+  }
+
   Future<void> runAction(RevisionAction action) async {
     if (action.kind == RevisionOperation.compare) {
       await showDialog<void>(
@@ -300,19 +312,7 @@ class WorkspaceState extends ConsumerState<Workspace> {
         'refs/heads/${action.checkout}',
       );
 
-      if (owner != null) {
-        final open = await prompt(
-          context,
-          'Open the ${owner.label} worktree?',
-          description:
-              'This branch is checked out at ${owner.path}. Open it to review and run the operation there.',
-          confirm: 'Open worktree',
-        );
-
-        if (open != null && mounted) await navigateWorktree(owner);
-
-        return;
-      }
+      if (owner != null) return offerWorktree(owner);
     }
 
     final confirmed = await prompt(
@@ -330,14 +330,22 @@ class WorkspaceState extends ConsumerState<Workspace> {
     if (!mounted || confirmed == null) return;
 
     await perform(() async {
-      try {
-        await action.run();
+      Worktree? owner;
 
-        if (mounted) notice(context, '${action.title} completed');
+      try {
+        owner = await action.run();
       } finally {
-        selected = null;
-        showDetails = true;
+        if (owner == null) {
+          selected = null;
+          showDetails = true;
+        }
       }
+
+      if (!mounted) return;
+
+      if (owner != null) return offerWorktree(owner);
+
+      notice(context, '${action.title} completed');
     });
   }
 

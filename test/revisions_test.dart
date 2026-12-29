@@ -59,6 +59,28 @@ void main() {
   );
 
   test(
+    'a worktree created after a drop prevents the checkout and rebase',
+    () async {
+      final repo = await diverged();
+      final rebase = between(repo, RevisionOperation.rebase);
+      final dir = await Directory.systemTemp.createTemp('trees ');
+      addTearDown(() => dir.delete(recursive: true));
+      final path = '${dir.path}/linked copy';
+      await repo.run(['worktree', 'add', path, 'feature/foo/bar']);
+
+      final owner = await rebase.run();
+
+      expect(owner!.path, await Directory(path).resolveSymbolicLinks());
+      expect((await repo.run(['branch', '--show-current'])).trim(), 'main');
+      expect(
+        (await Git(path).run(['rev-parse', 'HEAD'])).trim(),
+        rebase.source.id,
+      );
+      expect((await repo.run(['rev-parse', 'HEAD'])).trim(), repo.head);
+    },
+  );
+
+  test(
     'squash stages without committing and refuses dirty tracked changes',
     () async {
       final repo = await diverged();

@@ -1,4 +1,5 @@
 import 'repository.dart';
+import 'worktree.dart';
 
 class Revision {
   Revision.ref(this.repo, String name)
@@ -103,7 +104,8 @@ class RevisionAction {
 
   bool get switches => checkout != null && checkout != source.repo.branch;
 
-  Future<String> run() async {
+  // An occupied checkout needs navigation before the user can run this action.
+  Future<Worktree?> run() async {
     final repo = source.repo;
 
     if (command.isEmpty || !target.accepts(source)) {
@@ -130,11 +132,15 @@ class RevisionAction {
       }
 
       if (switches) {
-        await repo.run(['switch', '--no-guess', '--', checkout!]);
+        final owner = await repo.switchOrLocate('refs/heads/$checkout');
+
+        if (owner != null) return owner;
       }
     }
 
-    return repo.run(command);
+    await repo.run(command);
+
+    return null;
   }
 }
 
