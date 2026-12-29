@@ -174,6 +174,12 @@ class Repository extends Git {
   bool hasMore = false;
   String? operation;
   String? upstream;
+  String? head;
+  final remotes = <String>[];
+
+  String? get currentRef =>
+      branch == 'Detached HEAD' ? null : 'refs/heads/$branch';
+  bool get canIntegrate => operation == null && !tree.hasConflicts;
 
   // Transfer ownership of the parsed snapshot back to the UI isolate. Large
   // index updates can contain tens of thousands of paths in a single status.
@@ -208,11 +214,16 @@ class Repository extends Git {
       repo.run(['stash', 'list', '--format=%gd%x00%gs']),
       repo.run(['rev-parse', '--absolute-git-dir']),
       repo.run(['branch', '--show-current']),
+      repo.run(['rev-parse', '--verify', '--quiet', 'HEAD'], allowed: {0, 1}),
+      repo.run(['remote']),
     ]);
 
     final branch = results[5].trim();
     repo.branch = branch.isEmpty ? 'Detached HEAD' : branch;
     repo.tree = WorkingTree.parse(results[0]);
+    repo.head = results[6].isEmpty ? null : results[6].trim();
+    repo.remotes.addAll(const LineSplitter().convert(results[7]));
+    repo.remotes.sort((a, b) => b.length.compareTo(a.length));
 
     final fields = results[1].split('\x00');
 
@@ -242,11 +253,19 @@ class Repository extends Git {
       repo.stashes[parts.first] = parts.last;
     }
 
-    for (final marker in ['rebase-merge', 'rebase-apply', 'MERGE_HEAD']) {
+    const operations = {
+      'rebase-merge': 'rebase',
+      'rebase-apply': 'rebase',
+      'MERGE_HEAD': 'merge',
+      'CHERRY_PICK_HEAD': 'cherry-pick',
+      'REVERT_HEAD': 'revert',
+    };
+
+    for (final marker in operations.keys) {
       final type = await FileSystemEntity.type('${results[4].trim()}/$marker');
 
       if (type != FileSystemEntityType.notFound) {
-        repo.operation = marker == 'MERGE_HEAD' ? 'merge' : 'rebase';
+        repo.operation = operations[marker];
         break;
       }
     }
