@@ -477,6 +477,10 @@ class _RepositoryTabsState extends State<RepositoryTabs> {
       },
       child: ReorderableListView.builder(
         scrollController: scroll,
+        physics: KeepVisiblePhysics(
+          index: () => lastSelection?.$2 ?? -1,
+          itemExtent: width,
+        ),
         scrollDirection: Axis.horizontal,
         itemExtent: width,
         buildDefaultDragHandles: false,

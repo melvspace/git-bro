@@ -300,6 +300,14 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
     super.dispose();
   }
 
+  int currentIndex(RefGroup group) {
+    final path = group == RefGroup.local ? current : widget.repo.root;
+    final index = sections[group]?.indexWhere((node) => node.path == path);
+
+    // The section header is outside the scrolling list.
+    return index == null || index <= 0 ? -1 : index - 1;
+  }
+
   void revealCurrent() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || filtering) return;
@@ -309,12 +317,11 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
 
         if (!controller.hasClients) continue;
 
-        final path = group == RefGroup.local ? current : widget.repo.root;
-        final index = sections[group]!.indexWhere((node) => node.path == path);
+        final index = currentIndex(group);
 
-        if (index <= 0) continue;
+        if (index < 0) continue;
 
-        final top = (index - 1) * group.rowHeight;
+        final top = index * group.rowHeight;
         final position = controller.position;
         final bottom = top + group.rowHeight - position.viewportDimension;
 
@@ -539,6 +546,7 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
   SidebarSection section(RefGroup group, List<RefNode> rows) {
     final count = rows.length - 1;
     final key = (widget.repo.root, group);
+    final checkout = group == RefGroup.local || group == RefGroup.worktree;
 
     return SidebarSection(
       id: group.prefix,
@@ -553,6 +561,12 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
         key: filtering ? ValueKey((key, search.text)) : PageStorageKey(key),
         primary: false,
         controller: filtering ? null : scroll[group],
+        physics: checkout && !filtering
+            ? KeepVisiblePhysics(
+                index: () => currentIndex(group),
+                itemExtent: group.rowHeight,
+              )
+            : null,
         padding: EdgeInsets.zero,
         itemExtent: group.rowHeight,
         itemCount: count,

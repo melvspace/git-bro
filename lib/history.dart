@@ -463,6 +463,14 @@ class HistoryState extends ConsumerState<History> {
 
               final list = ListView.builder(
                 controller: scroll,
+                physics: KeepVisiblePhysics(
+                  index: () => widget.selected == null
+                      ? -1
+                      : rows.indexWhere(
+                          (row) => row.commit.id == widget.selected,
+                        ),
+                  itemExtent: GraphGeometry.rowHeight,
+                ),
                 itemExtent: GraphGeometry.rowHeight,
                 itemCount: rows.length + (next == null ? 0 : 1),
                 itemBuilder: (_, i) {
