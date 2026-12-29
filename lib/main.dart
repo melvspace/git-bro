@@ -233,7 +233,7 @@ class _DesktopState extends ConsumerState<Desktop> {
                     children: [
                       TextButton.icon(
                         onPressed: () => select(null),
-                        icon: const Icon(LucideIcons.gitFork, color: accent),
+                        icon: const _AppMark(size: 19),
                         label: const Text(
                           'Git Bro',
                           style: TextStyle(fontWeight: FontWeight.bold),
@@ -306,7 +306,7 @@ class _DesktopState extends ConsumerState<Desktop> {
           children: [
             const Row(
               children: [
-                Icon(LucideIcons.gitFork, size: 42, color: accent),
+                _AppMark(size: 42),
                 SizedBox(width: 14),
                 Text(
                   'Git Bro',
@@ -369,5 +369,20 @@ class _DesktopState extends ConsumerState<Desktop> {
         ),
       ),
     ),
+  );
+}
+
+class _AppMark extends StatelessWidget {
+  const _AppMark({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+    'assets/icon.png',
+    width: size,
+    height: size,
+    filterQuality: FilterQuality.medium,
+    excludeFromSemantics: true,
   );
 }
