@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'changes.dart';
+import 'details.dart';
 import 'diff.dart';
 import 'history.dart';
 import 'panels.dart';
@@ -29,6 +30,7 @@ class Workspace extends ConsumerStatefulWidget {
 class _WorkspaceState extends ConsumerState<Workspace> {
   final history = GlobalKey<HistoryState>();
   final search = FocusNode();
+  final fileSearch = FocusNode();
   final message = TextEditingController();
   late final AppLifecycleListener lifecycle;
   bool busy = false;
@@ -61,6 +63,7 @@ class _WorkspaceState extends ConsumerState<Workspace> {
   void dispose() {
     lifecycle.dispose();
     search.dispose();
+    fileSearch.dispose();
     message.dispose();
     super.dispose();
   }
@@ -361,6 +364,7 @@ class _WorkspaceState extends ConsumerState<Workspace> {
       Expanded(
         child: ChangePanes(
           tree: repo.tree,
+          focus: fileSearch,
           initialRatio: (prefs.integer('stageSplit') ?? 55) / 100,
           onResize: (value) => prefs.save('stageSplit', (value * 100).round()),
           onMove: moveFiles,
@@ -586,6 +590,7 @@ class _WorkspaceState extends ConsumerState<Workspace> {
         ? CommitDetails(
             key: ValueKey(selected!.id),
             commit: selected!,
+            focus: fileSearch,
             git: git,
             onClose: () => pick(null),
             view: view,
@@ -625,6 +630,19 @@ class _WorkspaceState extends ConsumerState<Workspace> {
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.f5): refresh,
+        SingleActivator(
+          LogicalKeyboardKey.keyP,
+          meta: Platform.isMacOS,
+          control: !Platform.isMacOS,
+        ): () {
+          setState(() {
+            overlay = false;
+            showDetails = true;
+          });
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) fileSearch.requestFocus();
+          });
+        },
         SingleActivator(
           LogicalKeyboardKey.keyF,
           meta: Platform.isMacOS,
@@ -697,97 +715,6 @@ class _WorkspaceState extends ConsumerState<Workspace> {
           ),
         ),
       ),
-    );
-  }
-}
-
-List<String> showArgs(String id) => [
-  'show',
-  '--format=',
-  '--no-ext-diff',
-  '--no-textconv',
-  '--no-renames',
-  '--diff-merges=first-parent',
-  id,
-];
-
-final detailsProvider = FutureProvider.autoDispose
-    .family<List<String>, (String, String)>((ref, key) {
-      final (path, id) = key;
-      final git = Git(path);
-
-      return Future.wait([
-        git.run(['show', '-s', '--format=%B', id]),
-        git.run([...showArgs(id), '--name-only', '-z']),
-      ]);
-    });
-
-class CommitDetails extends ConsumerWidget {
-  const CommitDetails({
-    super.key,
-    required this.commit,
-    required this.git,
-    required this.onClose,
-    required this.view,
-  });
-
-  final Commit commit;
-  final Git git;
-  final VoidCallback onClose;
-  final void Function(String, Future<String>) view;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(detailsProvider((git.root, commit.id)));
-    final files =
-        state.value?.last.split('\x00').where((s) => s.isNotEmpty).toList() ??
-        [];
-
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(
-          child: ListTile(
-            title: SelectableText(
-              commit.id.substring(0, 12),
-              style: mono.copyWith(color: blue),
-            ),
-            subtitle: Text('${commit.author}  ·  ${commit.date}'),
-            trailing: IconButton(
-              tooltip: 'Working tree',
-              onPressed: onClose,
-              icon: const Icon(Icons.close, size: 17),
-            ),
-          ),
-        ),
-        if (state.hasError)
-          SliverToBoxAdapter(child: Text('${state.error}'))
-        else if (state.isLoading)
-          const SliverToBoxAdapter(child: LinearProgressIndicator())
-        else ...[
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: SelectableText(state.requireValue.first.trim()),
-            ),
-          ),
-          SliverToBoxAdapter(child: label('Changed files  ${files.length}')),
-          SliverList.builder(
-            itemCount: files.length,
-            itemBuilder: (_, index) {
-              final path = files[index];
-
-              return item(
-                title: path,
-                icon: Icons.description_outlined,
-                onTap: () => view(
-                  path,
-                  git.run([...showArgs(commit.id), '--', path], preview: true),
-                ),
-              );
-            },
-          ),
-        ],
-      ],
     );
   }
 }

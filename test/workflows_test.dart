@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:git_bro/details.dart';
 import 'package:git_bro/history.dart';
 import 'package:git_bro/repository.dart';
 import 'package:git_bro/workspace.dart';
@@ -174,12 +175,8 @@ void main() {
       return Repository.open(git.root);
     });
     final key = (repo!.root, repo.commits.first.id);
-    final details = await tester.runAsync(
-      () async => [
-        await repo.run(['show', '-s', '--format=%B', key.$2]),
-        await repo.run([...showArgs(key.$2), '--name-only', '-z']),
-      ],
-    );
+    final details = await tester.runAsync(() => loadDetails(key.$1, key.$2));
+    expect(details!.files.single.added, 3);
 
     tester.view.physicalSize = const Size(1280, 720);
     tester.view.devicePixelRatio = 1;
@@ -188,7 +185,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          detailsProvider(key).overrideWith((_) async => details!),
+          detailsProvider(key).overrideWith((_) async => details),
           repositoryProvider((repo.root, 500)).overrideWith((_) async => repo),
         ],
         child: MaterialApp(

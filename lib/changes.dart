@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import 'files.dart';
 import 'repository.dart';
 import 'style.dart';
 
@@ -13,12 +14,14 @@ class ChangePanes extends StatefulWidget {
     required this.tree,
     this.initialRatio = 0.55,
     this.onResize,
+    this.focus,
     required this.onView,
     required this.onMove,
   });
 
   final WorkingTree tree;
   final double initialRatio;
+  final FocusNode? focus;
   final ValueChanged<double>? onResize;
   final ValueChanged<Change> onView;
   final ValueChanged<List<Change>> onMove;
@@ -29,17 +32,56 @@ class ChangePanes extends StatefulWidget {
 
 class _ChangePanesState extends State<ChangePanes> {
   late double ratio = widget.initialRatio;
+  String filter = '';
+  late List<Change> unstaged, staged;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  void initState() {
+    super.initState();
+    update();
+  }
+
+  @override
+  void didUpdateWidget(ChangePanes oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (widget.tree != oldWidget.tree) update();
+  }
+
+  void update() {
+    List<Change> matching(List<Change> files) => filter.isEmpty
+        ? files
+        : files.where((f) => f.path.toLowerCase().contains(filter)).toList();
+
+    unstaged = matching(widget.tree.unstaged);
+    staged = matching(widget.tree.staged);
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      FileFilter(
+        focus: widget.focus,
+        onChanged: (value) => setState(() {
+          filter = value;
+          update();
+        }),
+      ),
+      Expanded(child: split()),
+    ],
+  );
+
+  Widget split() => LayoutBuilder(
     builder: (_, box) {
       final height = (box.maxHeight - 7).clamp(152.0, double.infinity);
       final min = (height / 2).clamp(0.0, 76.0);
       final top = (height * ratio).clamp(min, height - min);
 
-      Widget pane(bool staged) => _ChangePane(
+      Widget pane(bool isStaged) => _ChangePane(
         tree: widget.tree,
-        staged: staged,
+        staged: isStaged,
+        files: isStaged ? staged : unstaged,
+        filtered: filter.isNotEmpty,
         onView: widget.onView,
         onMove: widget.onMove,
       );
@@ -81,12 +123,15 @@ class _ChangePane extends StatefulWidget {
   const _ChangePane({
     required this.tree,
     required this.staged,
+    required this.files,
+    required this.filtered,
     required this.onView,
     required this.onMove,
   });
 
   final WorkingTree tree;
-  List<Change> get files => staged ? tree.staged : tree.unstaged;
+  final List<Change> files;
+  final bool filtered;
   final bool staged;
   final ValueChanged<Change> onView;
   final ValueChanged<List<Change>> onMove;
@@ -151,7 +196,6 @@ class _ChangePaneState extends State<_ChangePane> {
     final file = widget.files[index];
     final chosen = selected.contains(file);
     final files = chosen ? selection : [file];
-    final directory = p.posix.dirname(file.path);
     final color = switch (file.status) {
       'D' || 'U' => accent,
       'A' || '?' => green,
@@ -176,34 +220,7 @@ class _ChangePaneState extends State<_ChangePane> {
                 ),
               ),
             ),
-            Expanded(
-              child: Tooltip(
-                message: file.path,
-                child: Row(
-                  children: [
-                    Flexible(
-                      flex: 2,
-                      child: Text(
-                        p.posix.basename(file.path),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (directory != '.') ...[
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          directory,
-                          style: const TextStyle(fontSize: 11, color: muted),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
+            Expanded(child: FileLabel(file.path)),
             IconButton(
               tooltip: file.status == 'U' ? 'Stage resolution' : '$verb file',
               onPressed: () => widget.onMove([file]),
@@ -283,7 +300,11 @@ class _ChangePaneState extends State<_ChangePane> {
                       TextButton(
                         onPressed: () =>
                             widget.onMove(count > 0 ? selection : files),
-                        child: Text(count > 0 ? '$verb $count' : '$verb all'),
+                        child: Text(
+                          count > 0 || widget.filtered
+                              ? '$verb ${count > 0 ? count : files.length}'
+                              : '$verb all',
+                        ),
                       ),
                   ],
                 ),
@@ -292,7 +313,9 @@ class _ChangePaneState extends State<_ChangePane> {
                 child: files.isEmpty
                     ? Center(
                         child: Text(
-                          widget.staged
+                          widget.filtered
+                              ? 'No matching files'
+                              : widget.staged
                               ? 'Drop files here to stage'
                               : widget.tree.count == 0
                               ? 'Working tree clean'

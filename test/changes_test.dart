@@ -75,4 +75,21 @@ void main() {
     expect(moves.single.single.staged, isTrue);
     expect(moves.single.single.path, 'staged');
   });
+
+  testWidgets('filtering changes limits bulk stage to matching paths', (
+    tester,
+  ) async {
+    final moves = <List<Change>>[];
+    await tester.pumpWidget(
+      panes(' M one/a\x00 M two/a\x00M  two/b\x00', moves.add),
+    );
+    await tester.enterText(find.byType(TextField), 'TWO/');
+    await tester.pumpAndSettle();
+    expect(find.text('Stage all'), findsNothing);
+    await tester.tap(find.text('Stage 1'));
+    expect(moves.single.single.path, 'two/a');
+    await tester.tap(find.byTooltip('Clear file filter'));
+    await tester.pumpAndSettle();
+    expect(find.text('Stage all'), findsOneWidget);
+  });
 }
