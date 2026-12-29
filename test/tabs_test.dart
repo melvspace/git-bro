@@ -13,6 +13,7 @@ import 'package:git_bro/main.dart';
 import 'package:git_bro/preferences.dart';
 import 'package:git_bro/repository.dart';
 import 'package:git_bro/tabs.dart';
+import 'package:git_bro/worktree.dart';
 import 'package:headless/ui_kit.dart';
 import 'package:path/path.dart' as p;
 
@@ -44,11 +45,9 @@ void main() {
                 ),
                 Expanded(
                   child: RepositoryTabs(
-                    paths: session.paths,
-                    active: session.active,
+                    session: session,
                     onSelect: session.select,
                     onClose: session.close,
-                    onMove: session.move,
                   ),
                 ),
               ],
@@ -120,6 +119,48 @@ void main() {
     expect(TabSession(prefs).paths, [c, a]);
   });
 
+  test('worktrees stay beside their main tab across moves and restarts', () {
+    final other = p.join(Directory.systemTemp.path, 'other');
+    final prefs = Preferences.memory({
+      'session': [c, b, other, a, c],
+    });
+    final session = TabSession(prefs);
+    final trees = [
+      Worktree(path: a, head: 'a', ref: 'refs/heads/main'),
+      Worktree(path: b, head: 'b', ref: 'refs/heads/topic'),
+      Worktree(path: c, head: '1234567890'),
+    ];
+
+    expect(session.updateWorktrees(trees), isTrue);
+    expect(session.updateWorktrees(trees), isFalse);
+    expect(session.paths, [a, b, c, other]);
+    expect(session.adjacent(-1), b);
+
+    session
+      ..move(2, 1)
+      ..move(1, 3)
+      ..toggleGroup(a);
+    final restored = TabSession(prefs);
+    expect(restored.paths, [other, a, c, b]);
+    expect(restored.collapsedTab(a), c);
+    expect(restored.active, c);
+    expect(restored.rootOf(c), a);
+
+    restored.select(other);
+    expect(TabSession(prefs).collapsedTab(a), c);
+    restored.select(c);
+    restored.close(a);
+    expect(restored.paths, [other, c, b]);
+    expect(restored.active, c);
+    restored.close(c);
+    expect(restored.active, b);
+    restored.select(a);
+    expect(restored.paths, [other, a, b]);
+
+    restored.updateWorktrees([trees.first]);
+    expect(TabSession(prefs).rootOf(b), b);
+  });
+
   testWidgets(
     'restored worktree tabs show branch names without loading each index',
     (tester) async {
@@ -167,6 +208,35 @@ void main() {
       );
       expect(find.text('opaque-folder'), findsNothing);
       expect(reads, [repo.root]);
+
+      final name = p.basename(repo.root);
+      await tester.tap(find.byTooltip('Collapse $name group'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Close tab'), findsOneWidget);
+      expect(TabSession(prefs).collapsedTab(repo.root), repo.root);
+      expect(reads, [repo.root]);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(TabSession(prefs).active, linked.path);
+      expect(find.byTooltip('Close tab'), findsOneWidget);
+      expect(
+        find.descendant(of: tabs, matching: find.text('feature/docs')),
+        findsOneWidget,
+      );
+      expect(reads, [repo.root, linked.path]);
+
+      await tester.tap(find.byTooltip('Expand $name group'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Close tab'), findsNWidgets(2));
+      await tester.tap(find.byTooltip('Close tab').first);
+      await tester.pumpAndSettle();
+      expect(TabSession(prefs).paths, [linked.path]);
+      expect(TabSession(prefs).active, linked.path);
+      expect(find.byTooltip('Collapse $name group'), findsNothing);
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -290,11 +360,9 @@ void main() {
           body: SizedBox(
             height: 42,
             child: RepositoryTabs(
-              paths: session.paths,
-              active: session.active,
+              session: session,
               onSelect: session.select,
               onClose: session.close,
-              onMove: session.move,
             ),
           ),
         ),

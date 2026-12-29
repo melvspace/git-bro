@@ -198,37 +198,23 @@ class _DesktopState extends ConsumerState<Desktop> {
     if (widget.path == path) navigate();
   }
 
-  Map<String, String> tabLabels(WidgetRef ref) {
-    final active = widget.path;
-    final labels = <String, String>{};
-
-    // One checkout can identify its siblings, even before those tabs load.
-    // Read the active snapshot last so its fresher branch names win.
-    for (final path in [
-      ...workspaces.keys.where((path) => path != active),
-      if (active != null && workspaces.containsKey(active)) active,
-    ]) {
-      final trees = ref.watch(
-        repositoryProvider((path, LogRequest.pageSize))
-            .select((state) => state.value?.worktrees),
-      );
-
-      if (trees == null) continue;
-
-      for (final tree in trees.skip(1)) {
-        labels[tree.path] = tree.label;
-      }
-    }
-
-    return labels;
-  }
-
   @override
   Widget build(BuildContext context) {
     final path = widget.path;
-    final tabs = session.paths;
     final modifier = Platform.isMacOS;
     final active = workspaces[path];
+
+    for (final checkout in workspaces.keys) {
+      ref.listen(
+        repositoryProvider((checkout, LogRequest.pageSize))
+            .select((state) => state.value?.worktrees),
+        (_, trees) {
+          if (trees != null && session.updateWorktrees(trees)) {
+            setState(() {});
+          }
+        },
+      );
+    }
 
     return CallbackShortcuts(
       bindings: {
@@ -294,16 +280,10 @@ class _DesktopState extends ConsumerState<Desktop> {
                     ),
                     vertical,
                     Expanded(
-                      child: Consumer(
-                        builder: (_, ref, _) => RepositoryTabs(
-                          paths: List.of(tabs),
-                          labels: tabLabels(ref),
-                          active: path,
-                          onSelect: select,
-                          onClose: close,
-                          onMove: (from, to) =>
-                              setState(() => session.move(from, to)),
-                        ),
+                      child: RepositoryTabs(
+                        session: session,
+                        onSelect: select,
+                        onClose: close,
                       ),
                     ),
                     IconButton(
