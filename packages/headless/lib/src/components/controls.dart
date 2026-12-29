@@ -3,7 +3,12 @@ import 'package:flutter/material.dart';
 import '../ui_kit/tokens.dart';
 
 Widget label(String value) => Padding(
-  padding: const EdgeInsets.fromLTRB(14, 16, 10, 8),
+  padding: const EdgeInsets.fromLTRB(
+    14,
+    16,
+    10,
+    8,
+  ),
   child: Text(value.toUpperCase(), style: sectionStyle),
 );
 
@@ -34,7 +39,11 @@ Widget item({
         height: height,
         child: Row(
           children: [
-            Icon(icon, size: 16, color: color),
+            Icon(
+              icon,
+              size: 16,
+              color: color,
+            ),
             const SizedBox(width: 9),
             Expanded(
               child: Tooltip(
@@ -75,7 +84,11 @@ class LabelChip extends StatelessWidget {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 12, color: color),
+        Icon(
+          icon,
+          size: 12,
+          color: color,
+        ),
         const SizedBox(width: 4),
         Flexible(
           child: Text(

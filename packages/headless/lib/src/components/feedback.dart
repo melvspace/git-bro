@@ -23,7 +23,12 @@ Future<String?> prompt(
 
       return AlertDialog(
         scrollable: true,
-        titlePadding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+        titlePadding: const EdgeInsets.fromLTRB(
+          20,
+          18,
+          20,
+          0,
+        ),
         contentPadding: const EdgeInsets.all(20),
         title: Text(title),
         content: SizedBox(
@@ -81,10 +86,18 @@ class DragLabel extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 16, color: accent),
+          Icon(
+            icon,
+            size: 16,
+            color: accent,
+          ),
           const SizedBox(width: 8),
           Flexible(
-            child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ],
       ),

@@ -51,7 +51,11 @@ class MenuHeading extends StatelessWidget {
               style: sectionStyle.copyWith(fontSize: 10),
             ),
           ),
-        Icon(icon, size: 14, color: color),
+        Icon(
+          icon,
+          size: 14,
+          color: color,
+        ),
         const SizedBox(width: 8),
         Expanded(
           child: Tooltip(
@@ -178,7 +182,11 @@ class MenuAction extends MenuCommand<VoidCallback> {
     super.destructive,
     super.iconColor,
     super.dividerBefore,
-  }) : super(label: label, icon: icon, value: run);
+  }) : super(
+         label: label,
+         icon: icon,
+         value: run,
+       );
 }
 
 Future<void> showActionMenu({
@@ -215,6 +223,10 @@ class MenuTrigger extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
     tooltip: tooltip,
     onPressed: () => onOpen(belowWidget(context)),
-    icon: Icon(icon, size: 15, color: muted),
+    icon: Icon(
+      icon,
+      size: 15,
+      color: muted,
+    ),
   );
 }

@@ -52,7 +52,11 @@ class _PushDialogState extends State<PushDialog> {
             children: [
               Row(
                 children: [
-                  const Icon(LucideIcons.gitBranch, color: green, size: 15),
+                  const Icon(
+                    LucideIcons.gitBranch,
+                    color: green,
+                    size: 15,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(child: Text(widget.source.label)),
                   Text(widget.source.id.substring(0, 8), style: mono),

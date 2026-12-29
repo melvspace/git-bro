@@ -93,7 +93,11 @@ void main() {
       header: const MenuHeading(title: 'Actions', icon: Icons.settings),
       commands: [
         for (var i = 0; i < 60; i++)
-          MenuCommand(value: i, label: 'Action $i', icon: Icons.edit),
+          MenuCommand(
+            value: i,
+            label: 'Action $i',
+            icon: Icons.edit,
+          ),
       ],
     );
     await tester.pumpAndSettle();

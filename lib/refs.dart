@@ -11,11 +11,31 @@ import 'revisions.dart';
 import 'worktree.dart';
 
 enum RefGroup {
-  worktree('worktrees', 'Worktrees', LucideIcons.folderGit2),
-  local('refs/heads', 'Local branches', LucideIcons.gitBranch),
-  remote('refs/remotes', 'Remotes', LucideIcons.cloud),
-  tag('refs/tags', 'Tags', LucideIcons.tag),
-  stash('stash', 'Stashes', LucideIcons.archive);
+  worktree(
+    'worktrees',
+    'Worktrees',
+    LucideIcons.folderGit2,
+  ),
+  local(
+    'refs/heads',
+    'Local branches',
+    LucideIcons.gitBranch,
+  ),
+  remote(
+    'refs/remotes',
+    'Remotes',
+    LucideIcons.cloud,
+  ),
+  tag(
+    'refs/tags',
+    'Tags',
+    LucideIcons.tag,
+  ),
+  stash(
+    'stash',
+    'Stashes',
+    LucideIcons.archive,
+  );
 
   const RefGroup(this.prefix, this.label, this.icon);
 
@@ -92,7 +112,11 @@ class RefTree {
             .firstOrNull;
 
         if (remote != null && remote.contains('/')) {
-          parts.replaceRange(2, 3 + '/'.allMatches(remote).length, [remote]);
+          parts.replaceRange(
+            2,
+            3 + '/'.allMatches(remote).length,
+            [remote],
+          );
         }
       }
 
@@ -113,12 +137,24 @@ class RefTree {
         final part = parts[i];
         node = node.folders.putIfAbsent(
           part,
-          () => RefNode(node.group, '${node.path}/$part', part, node.depth + 1),
+          () => RefNode(
+            node.group,
+            '${node.path}/$part',
+            part,
+            node.depth + 1,
+          ),
         );
         node.count++;
       }
 
-      node.leaves.add(RefNode(node.group, path, parts.last, node.depth + 1));
+      node.leaves.add(
+        RefNode(
+          node.group,
+          path,
+          parts.last,
+          node.depth + 1,
+        ),
+      );
     }
 
     final section = roots[RefGroup.stash.prefix]!;
@@ -129,13 +165,25 @@ class RefTree {
       }
 
       section.count++;
-      section.leaves.add(RefNode(RefGroup.stash, entry.key, entry.value, 1));
+      section.leaves.add(
+        RefNode(
+          RefGroup.stash,
+          entry.key,
+          entry.value,
+          1,
+        ),
+      );
     }
   }
 
   final roots = {
     for (final group in RefGroup.values)
-      group.prefix: RefNode(group, group.prefix, group.label, 0),
+      group.prefix: RefNode(
+        group,
+        group.prefix,
+        group.label,
+        0,
+      ),
   };
 
   List<RefNode> visible(Set<String> expanded, {bool searching = false}) {
@@ -338,7 +386,11 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
                 const SizedBox(width: 5),
               ],
               if (!node.section) ...[
-                Icon(icon, size: 14, color: tone),
+                Icon(
+                  icon,
+                  size: 14,
+                  color: tone,
+                ),
                 const SizedBox(width: 7),
               ],
               Expanded(
@@ -481,7 +533,11 @@ class _WorktreeRow extends StatelessWidget {
         header: MenuHeading(title: tree.label, icon: LucideIcons.folderGit2),
         actions: [
           if (!current)
-            MenuAction('Open worktree', LucideIcons.folderOpen, onOpen),
+            MenuAction(
+              'Open worktree',
+              LucideIcons.folderOpen,
+              onOpen,
+            ),
           MenuAction(
             'Copy worktree path',
             LucideIcons.copy,
@@ -530,7 +586,11 @@ class _WorktreeRow extends StatelessWidget {
                 ),
               ),
               if (current)
-                const Icon(LucideIcons.check, size: 13, color: green),
+                const Icon(
+                  LucideIcons.check,
+                  size: 13,
+                  color: green,
+                ),
             ],
           ),
         ),

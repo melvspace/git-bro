@@ -39,7 +39,14 @@ List<GraphRow> layout(List<Commit> history, {List<String> initial = const []}) {
     }
 
     final after = [...lanes];
-    rows.add(GraphRow(commit, index, before, after));
+    rows.add(
+      GraphRow(
+        commit,
+        index,
+        before,
+        after,
+      ),
+    );
     before = after;
   }
 
@@ -70,7 +77,14 @@ class GraphPainter extends CustomPainter {
     void connect(int from, int to, double start) {
       final path = Path()
         ..moveTo(x(from), start)
-        ..cubicTo(x(from), middle + 6, x(to), middle + 4, x(to), size.height);
+        ..cubicTo(
+          x(from),
+          middle + 6,
+          x(to),
+          middle + 4,
+          x(to),
+          size.height,
+        );
       pen.color = chartColors[to % chartColors.length];
 
       canvas.drawPath(path, pen);
@@ -79,30 +93,55 @@ class GraphPainter extends CustomPainter {
     for (final (i, id) in row.before.indexed) {
       if (id == row.commit.id) {
         pen.color = chartColors[i % chartColors.length];
-        canvas.drawLine(Offset(x(i), 0), Offset(x(i), middle), pen);
+        canvas.drawLine(
+          Offset(x(i), 0),
+          Offset(x(i), middle),
+          pen,
+        );
       } else {
-        connect(i, outputs[id]!, 0);
+        connect(
+          i,
+          outputs[id]!,
+          0,
+        );
       }
     }
 
     for (final parent in row.commit.parents) {
-      connect(row.lane, outputs[parent]!, middle);
+      connect(
+        row.lane,
+        outputs[parent]!,
+        middle,
+      );
     }
 
     final center = Offset(x(row.lane), middle);
+
     if (head) {
       pen
         ..color = green
         ..strokeWidth = 1.5;
-      canvas.drawCircle(center, 7.5, pen);
+      canvas.drawCircle(
+        center,
+        7.5,
+        pen,
+      );
     }
 
     pen
       ..color = head ? green : chartColors[row.lane % chartColors.length]
       ..style = PaintingStyle.fill;
-    canvas.drawCircle(center, row.commit.parents.length > 1 ? 6 : 4.5, pen);
+    canvas.drawCircle(
+      center,
+      row.commit.parents.length > 1 ? 6 : 4.5,
+      pen,
+    );
     pen.color = base;
-    canvas.drawCircle(center, 2, pen);
+    canvas.drawCircle(
+      center,
+      2,
+      pen,
+    );
   }
 
   @override
@@ -198,7 +237,12 @@ class HistoryState extends State<History> {
         ? layout(page.commits, initial: rows.lastOrNull?.after ?? const [])
         : [
             for (final commit in page.commits)
-              GraphRow(commit, 0, const [], const []),
+              GraphRow(
+                commit,
+                0,
+                const [],
+                const [],
+              ),
           ];
 
     for (final row in batch) {

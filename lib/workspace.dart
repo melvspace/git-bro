@@ -278,7 +278,11 @@ class WorkspaceState extends ConsumerState<Workspace> {
 
     if (actions.isEmpty) return;
 
-    final choice = await chooseRevisionAction(context, actions, position);
+    final choice = await chooseRevisionAction(
+      context,
+      actions,
+      position,
+    );
 
     if (choice == null || !mounted) return;
 
@@ -382,7 +386,11 @@ class WorkspaceState extends ConsumerState<Workspace> {
 
       final lines = await showDialog<Set<int>>(
         context: context,
-        builder: (_) => DiffView(path: path, diff: diff, change: change),
+        builder: (_) => DiffView(
+          path: path,
+          diff: diff,
+          change: change,
+        ),
       );
 
       if (lines == null || !mounted || change == null) return;
@@ -390,7 +398,13 @@ class WorkspaceState extends ConsumerState<Workspace> {
       if (lines.isEmpty) {
         await moveFiles([change]);
       } else {
-        await perform(() => git.applyLines(diff, lines, change: change));
+        await perform(
+          () => git.applyLines(
+            diff,
+            lines,
+            change: change,
+          ),
+        );
       }
     } catch (error) {
       if (mounted) notice(context, error);
@@ -487,7 +501,11 @@ class WorkspaceState extends ConsumerState<Workspace> {
           onMove: moveFiles,
           onView: (change) => change.status == 'U'
               ? resolve(change)
-              : view(change.path, git.diff(change), change: change),
+              : view(
+                  change.path,
+                  git.diff(change),
+                  change: change,
+                ),
         ),
       ),
       divider,
@@ -602,7 +620,11 @@ class WorkspaceState extends ConsumerState<Workspace> {
         );
       }
 
-      return action(text, icon, callback);
+      return action(
+        text,
+        icon,
+        callback,
+      );
     }
 
     return SizedBox(
@@ -667,7 +689,11 @@ class WorkspaceState extends ConsumerState<Workspace> {
                   LucideIcons.gitBranchPlus,
                   () => named('branch'),
                 ),
-                tool('Tag', LucideIcons.tag, () => named('tag')),
+                tool(
+                  'Tag',
+                  LucideIcons.tag,
+                  () => named('tag'),
+                ),
                 tool(
                   'Stash',
                   LucideIcons.archive,
@@ -676,7 +702,11 @@ class WorkspaceState extends ConsumerState<Workspace> {
               ],
             ),
           ),
-          tool('Changes', LucideIcons.fileDiff, () => pick(null)),
+          tool(
+            'Changes',
+            LucideIcons.fileDiff,
+            () => pick(null),
+          ),
           IconButton(
             tooltip: 'Refresh (F5)',
             onPressed: refresh,
@@ -734,7 +764,11 @@ class WorkspaceState extends ConsumerState<Workspace> {
           mainAxisSize: MainAxisSize.min,
           children: [
             SelectableText('${state.error}'),
-            action('Retry', LucideIcons.refreshCw, refresh),
+            action(
+              'Retry',
+              LucideIcons.refreshCw,
+              refresh,
+            ),
           ],
         ),
       );

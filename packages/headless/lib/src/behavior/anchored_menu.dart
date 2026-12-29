@@ -104,8 +104,16 @@ class _MenuPosition extends SingleChildLayoutDelegate {
     }
 
     return Offset(
-      place(anchor.dx, childSize.width, size.width),
-      place(anchor.dy, childSize.height, size.height),
+      place(
+        anchor.dx,
+        childSize.width,
+        size.width,
+      ),
+      place(
+        anchor.dy,
+        childSize.height,
+        size.height,
+      ),
     );
   }
 
@@ -198,7 +206,11 @@ class _ChoicesState<T extends Object> extends State<_Choices<T>> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: enabled ? () => Navigator.pop(context, entry) : null,
-          child: widget.render(context, entry, active == index),
+          child: widget.render(
+            context,
+            entry,
+            active == index,
+          ),
         ),
       ),
     );

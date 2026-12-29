@@ -71,7 +71,11 @@ class _SearchFieldState extends State<SearchField> {
           ),
           child: Row(
             children: [
-              Icon(widget.icon, size: 15, color: focus.hasFocus ? ink : muted),
+              Icon(
+                widget.icon,
+                size: 15,
+                color: focus.hasFocus ? ink : muted,
+              ),
               const SizedBox(width: 9),
               Expanded(child: child!),
               ValueListenableBuilder(

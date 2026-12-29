@@ -33,10 +33,14 @@ void main() {
     final diff = await repo.diff(staged);
     final lines = diff.split('\n');
 
-    await repo.applyLines(diff, {
-      lines.indexOf('-b'),
-      lines.indexOf('+new'),
-    }, change: staged);
+    await repo.applyLines(
+      diff,
+      {
+        lines.indexOf('-b'),
+        lines.indexOf('+new'),
+      },
+      change: staged,
+    );
     expect(await git.run(['show', ':file name']), 'a\nb\nc\nlast\n');
     expect(await file.readAsString(), 'a\nnew\nc\nlast\nworking\n');
   });
@@ -58,10 +62,14 @@ void main() {
     final hunks = Patch(diff).hunks.values.toList();
 
     expect(hunks, hasLength(3));
-    await repo.applyLines(diff, {
-      ...hunks.first.changes,
-      ...hunks.last.changes,
-    }, change: change);
+    await repo.applyLines(
+      diff,
+      {
+        ...hunks.first.changes,
+        ...hunks.last.changes,
+      },
+      change: change,
+    );
     final index = await git.run(['show', ':file name']);
     expect(index, edited.replaceFirst('row 19\n', 'row 18\nrow 19\n'));
     expect(await file.readAsString(), edited);
@@ -69,7 +77,11 @@ void main() {
     final staged = (await Repository.open(git.root)).tree.staged.single;
     final stagedDiff = await git.diff(staged);
     final selected = Patch(stagedDiff).hunks.values.last.changes.toSet();
-    await git.applyLines(stagedDiff, selected, change: staged);
+    await git.applyLines(
+      stagedDiff,
+      selected,
+      change: staged,
+    );
     expect(
       await git.run(['show', ':file name']),
       original.replaceFirst('row 2\n', 'start\nextra\n'),
@@ -87,7 +99,11 @@ void main() {
     await file.writeAsString('external edit');
 
     await expectLater(
-      git.applyLines(diff, selected, change: change),
+      git.applyLines(
+        diff,
+        selected,
+        change: change,
+      ),
       throwsA(isA<GitError>()),
     );
     expect(await git.run(['show', ':file name']), 'a\nb\nc\n');

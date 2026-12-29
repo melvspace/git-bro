@@ -26,7 +26,11 @@ class RevisionHandle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DropSurface<Revision>(
     accepts: revision.accepts,
-    onDrop: (event) => onDrop(event.data, revision, event.offset),
+    onDrop: (event) => onDrop(
+      event.data,
+      revision,
+      event.offset,
+    ),
     child: DragSource<Revision>(
       data: revision,
       feedback: DragLabel(text: revision.label, icon: revisionIcon(revision)),
@@ -160,7 +164,10 @@ class _ComparisonState extends State<Comparison> {
             leading: const Icon(LucideIcons.gitCompareArrows, size: 18),
             title: Text('${action.target.label}  →  ${action.source.label}'),
             subtitle: Text(
-              '${action.target.id.substring(0, 8)}  →  ${action.source.id.substring(0, 8)}',
+              '${action.target.id.substring(0, 8)}  →  ${action.source.id.substring(
+                0,
+                8,
+              )}',
               style: mono,
             ),
             trailing: IconButton(

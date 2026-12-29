@@ -117,7 +117,12 @@ ThemeData graphiteTheme() {
       shape: popupShape,
       titleTextStyle: titleStyle,
       contentTextStyle: bodyStyle,
-      actionsPadding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+      actionsPadding: EdgeInsets.fromLTRB(
+        16,
+        0,
+        16,
+        16,
+      ),
     ),
     listTileTheme: const ListTileThemeData(
       dense: true,

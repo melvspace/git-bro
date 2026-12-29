@@ -105,9 +105,7 @@ class GitMenus {
                 : tracked.length > 1
                 ? 'Choose tracking branch…'
                 : 'Switch to branch',
-            owner != null
-                ? LucideIcons.folderGit2
-                : LucideIcons.arrowRightLeft,
+            owner != null ? LucideIcons.folderGit2 : LucideIcons.arrowRightLeft,
             () => activateBranch(ref),
           ),
         if (point.tag)
@@ -116,8 +114,16 @@ class GitMenus {
             LucideIcons.gitCommitHorizontal,
             () => execute(['switch', '--detach', ref]),
           ),
-        MenuAction('Show history', LucideIcons.history, () => history(ref)),
-        MenuAction('Copy name', LucideIcons.copy, () => copy(name)),
+        MenuAction(
+          'Show history',
+          LucideIcons.history,
+          () => history(ref),
+        ),
+        MenuAction(
+          'Copy name',
+          LucideIcons.copy,
+          () => copy(name),
+        ),
         ...integrations(point),
         MenuAction(
           'Create branch here…',
@@ -133,17 +139,21 @@ class GitMenus {
               () => push(point),
               iconColor: blue,
             ),
-          MenuAction('Rename branch…', LucideIcons.pencil, () async {
-            final next = await prompt(
-              context,
-              'Rename $name',
-              field: 'New name',
-            );
+          MenuAction(
+            'Rename branch…',
+            LucideIcons.pencil,
+            () async {
+              final next = await prompt(
+                context,
+                'Rename $name',
+                field: 'New name',
+              );
 
-            if (next != null && context.mounted) {
-              execute(['branch', '-m', '--', name, next]);
-            }
-          }),
+              if (next != null && context.mounted) {
+                execute(['branch', '-m', '--', name, next]);
+              }
+            },
+          ),
         ],
         if (point.local && !point.current && owner == null)
           MenuAction(
@@ -182,7 +192,11 @@ class GitMenus {
         color: blue,
       ),
       actions: [
-        MenuAction('Copy commit hash', LucideIcons.copy, () => copy(commit.id)),
+        MenuAction(
+          'Copy commit hash',
+          LucideIcons.copy,
+          () => copy(commit.id),
+        ),
         MenuAction(
           'Copy commit subject',
           LucideIcons.clipboardCopy,

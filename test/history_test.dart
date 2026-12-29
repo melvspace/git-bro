@@ -15,7 +15,11 @@ void main() {
         await git.run(['commit', '--allow-empty', '-m', title]);
       }
 
-      final first = await LogRequest(git.root, query: 'MATCH', limit: 1).load();
+      final first = await LogRequest(
+        git.root,
+        query: 'MATCH',
+        limit: 1,
+      ).load();
       final second = await LogRequest(
         git.root,
         query: 'match',

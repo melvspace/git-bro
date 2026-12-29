@@ -29,14 +29,26 @@ const popupShape = RoundedRectangleBorder(
   side: BorderSide(color: border),
 );
 
-const bodyStyle = TextStyle(fontSize: 13, height: 1.4, color: ink);
+const bodyStyle = TextStyle(
+  fontSize: 13,
+  height: 1.4,
+  color: ink,
+);
 const controlStyle = TextStyle(
   fontSize: 13,
   height: 1.25,
   fontWeight: FontWeight.w500,
 );
-const captionStyle = TextStyle(fontSize: 12, height: 1.4, color: muted);
-const hintStyle = TextStyle(fontSize: 13, height: 1.4, color: muted);
+const captionStyle = TextStyle(
+  fontSize: 12,
+  height: 1.4,
+  color: muted,
+);
+const hintStyle = TextStyle(
+  fontSize: 13,
+  height: 1.4,
+  color: muted,
+);
 const titleStyle = TextStyle(
   fontSize: 16,
   height: 1.35,

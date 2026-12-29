@@ -77,7 +77,12 @@ class _CommitDetailsState extends ConsumerState<CommitDetails> {
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 8, 10),
+            padding: const EdgeInsets.fromLTRB(
+              14,
+              8,
+              8,
+              10,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

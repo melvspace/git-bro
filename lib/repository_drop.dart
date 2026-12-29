@@ -97,7 +97,11 @@ class _RepositoryDropState extends State<RepositoryDrop> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(LucideIcons.folderGit2, color: accent, size: 40),
+                          Icon(
+                            LucideIcons.folderGit2,
+                            color: accent,
+                            size: 40,
+                          ),
                           SizedBox(height: 12),
                           Text(
                             'Drop to open repository',

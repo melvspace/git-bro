@@ -75,7 +75,11 @@ Future<void> fileMenu({
     icon: LucideIcons.fileText,
   ),
   actions: [
-    MenuAction(viewLabel, LucideIcons.fileDiff, onView),
+    MenuAction(
+      viewLabel,
+      LucideIcons.fileDiff,
+      onView,
+    ),
     ?move,
     MenuAction(
       'Copy relative path',
@@ -112,7 +116,11 @@ class FileStatRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Row(
           children: [
-            const Icon(LucideIcons.fileText, size: 16, color: muted),
+            const Icon(
+              LucideIcons.fileText,
+              size: 16,
+              color: muted,
+            ),
             const SizedBox(width: 8),
             Expanded(child: FileLabel(file.path)),
             FileCounts(file: file),

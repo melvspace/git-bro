@@ -239,12 +239,14 @@ class _DesktopState extends ConsumerState<Desktop> {
             LogicalKeyboardKey.keyF,
             meta: modifier,
             control: !modifier,
-          ): () => active.currentState?.focusSearch(),
+          ): () =>
+              active.currentState?.focusSearch(),
           SingleActivator(
             LogicalKeyboardKey.keyP,
             meta: modifier,
             control: !modifier,
-          ): () => active.currentState?.focusFiles(),
+          ): () =>
+              active.currentState?.focusFiles(),
         },
         const SingleActivator(LogicalKeyboardKey.tab, control: true): () =>
             select(session.adjacent(1)),
@@ -313,8 +315,16 @@ class _DesktopState extends ConsumerState<Desktop> {
                       ),
                       const ScaleMenu(),
                       if (MediaQuery.sizeOf(context).width > 650) ...[
-                        action('Open', LucideIcons.folderOpen, open),
-                        action('Clone', LucideIcons.download, clone),
+                        action(
+                          'Open',
+                          LucideIcons.folderOpen,
+                          open,
+                        ),
+                        action(
+                          'Clone',
+                          LucideIcons.download,
+                          clone,
+                        ),
                       ],
                       const SizedBox(width: 8),
                     ],
