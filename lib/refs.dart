@@ -367,6 +367,7 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
       children: [
         item(
           title: 'Changes',
+          height: 38,
           icon: LucideIcons.fileDiff,
           active: widget.changesSelected,
           color: accent,

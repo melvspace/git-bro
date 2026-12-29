@@ -36,7 +36,14 @@ void main() {
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
       final refs = find.byType(ReferencePanel);
-      final splitters = find.byType(SplitHandle);
+      final splitters = find.byWidgetPredicate(
+        (w) => w is SplitHandle && w.axis == Axis.horizontal,
+      );
+      final graph = tester.getRect(find.byType(History));
+      final right = tester.getRect(find.byType(ChangePanes));
+      expect(graph.left - tester.getRect(refs).right, 1);
+      expect(right.left - graph.right, 1);
+      expect(tester.getSize(splitters.first).width, 9);
       final original = tester.getSize(refs).width;
       await tester.drag(splitters.first, const Offset(95, 0));
       await tester.pumpAndSettle();
@@ -46,7 +53,11 @@ void main() {
       await tester.drag(splitters.at(1), const Offset(-60, 0));
       await tester.pumpAndSettle();
       expect(values['detailsWidth'], isNotNull);
-      await tester.drag(splitters.last, const Offset(0, 90));
+      final stageDivider = find.byWidgetPredicate(
+        (w) => w is SplitHandle && w.axis == Axis.vertical,
+      );
+      expect(tester.getSize(stageDivider).height, 9);
+      await tester.drag(stageDivider, const Offset(0, 90));
       await tester.pumpAndSettle();
       expect(values['stageSplit'], isNotNull);
 

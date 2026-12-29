@@ -20,6 +20,7 @@ Widget item({
   required VoidCallback onTap,
   Widget? trailing,
   bool active = false,
+  double height = 34,
   Color color = muted,
   VoidCallback? onMenu,
 }) => Material(
@@ -30,7 +31,7 @@ Widget item({
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: SizedBox(
-        height: 34,
+        height: height,
         child: Row(
           children: [
             Icon(icon, size: 16, color: color),

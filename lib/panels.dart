@@ -41,15 +41,15 @@ class _WorkspacePanelsState extends ConsumerState<WorkspacePanels> {
       final compact = width < WorkspacePanels.compact;
       final single = width < WorkspacePanels.single;
       final leftVisible = !compact && widget.showRefs;
-      final minGraph = math.min(380.0, width - 318);
+      final minGraph = math.min(380.0, width - 301);
       final maxLeft = math.min(
         480.0,
-        width - minGraph - (widget.showDetails ? 314 : 7),
+        width - minGraph - (widget.showDetails ? 302 : 1),
       );
       final left = leftVisible ? refsWidth.clamp(180.0, maxLeft) : 0.0;
       final maxRight = math.min(
         720.0,
-        width - minGraph - left - (leftVisible ? 14 : 7),
+        width - minGraph - left - (leftVisible ? 2 : 1),
       );
       final ideal = detailsWidth > 0 ? detailsWidth : width * 0.30;
       final right = single || !widget.showDetails
@@ -64,17 +64,7 @@ class _WorkspacePanelsState extends ConsumerState<WorkspacePanels> {
             children: [
               if (leftVisible) ...[
                 SizedBox(width: left, child: widget.references),
-                SplitHandle(
-                  axis: Axis.horizontal,
-                  onDrag: (delta) => setState(() {
-                    refsWidth = (left + delta).clamp(180.0, maxLeft);
-                  }),
-                  onEnd: () => prefs.save('refsWidth', refsWidth.round()),
-                  onReset: () {
-                    setState(() => refsWidth = 226);
-                    prefs.save('refsWidth', 226);
-                  },
-                ),
+                vertical,
               ],
               Expanded(
                 child: Offstage(
@@ -86,21 +76,37 @@ class _WorkspacePanelsState extends ConsumerState<WorkspacePanels> {
                 ),
               ),
               if (widget.showDetails && !single) ...[
-                SplitHandle(
-                  axis: Axis.horizontal,
-                  onDrag: (delta) => setState(() {
-                    detailsWidth = (right - delta).clamp(300.0, maxRight);
-                  }),
-                  onEnd: () => prefs.save('detailsWidth', detailsWidth.round()),
-                  onReset: () {
-                    setState(() => detailsWidth = 0);
-                    prefs.save('detailsWidth', 0);
-                  },
-                ),
+                vertical,
                 SizedBox(width: right, child: widget.details),
               ],
             ],
           ),
+          if (leftVisible)
+            SplitHandle(
+              offset: left,
+              axis: Axis.horizontal,
+              onDrag: (delta) => setState(() {
+                refsWidth = (left + delta).clamp(180.0, maxLeft);
+              }),
+              onEnd: () => prefs.save('refsWidth', refsWidth.round()),
+              onReset: () {
+                setState(() => refsWidth = 226);
+                prefs.save('refsWidth', 226);
+              },
+            ),
+          if (widget.showDetails && !single)
+            SplitHandle(
+              offset: width - right - 1,
+              axis: Axis.horizontal,
+              onDrag: (delta) => setState(() {
+                detailsWidth = (right - delta).clamp(300.0, maxRight);
+              }),
+              onEnd: () => prefs.save('detailsWidth', detailsWidth.round()),
+              onReset: () {
+                setState(() => detailsWidth = 0);
+                prefs.save('detailsWidth', 0);
+              },
+            ),
           if (single && widget.showDetails) widget.details,
           if (compact && widget.overlay)
             Positioned(

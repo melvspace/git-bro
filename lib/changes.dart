@@ -68,13 +68,14 @@ class _ChangePanesState extends State<ChangePanes> {
           update();
         }),
       ),
+      divider,
       Expanded(child: split()),
     ],
   );
 
   Widget split() => LayoutBuilder(
     builder: (_, box) {
-      final height = (box.maxHeight - 7).clamp(152.0, double.infinity);
+      final height = (box.maxHeight - 1).clamp(152.0, double.infinity);
       final min = (height / 2).clamp(0.0, 76.0);
       final top = (height * ratio).clamp(min, height - min);
 
@@ -87,10 +88,18 @@ class _ChangePanesState extends State<ChangePanes> {
         onMove: widget.onMove,
       );
 
-      final panes = Column(
+      final panes = Stack(
+        fit: StackFit.expand,
         children: [
-          SizedBox(height: top, child: pane(false)),
+          Column(
+            children: [
+              SizedBox(height: top, child: pane(false)),
+              divider,
+              Expanded(child: pane(true)),
+            ],
+          ),
           SplitHandle(
+            offset: top,
             axis: Axis.vertical,
             onDrag: (delta) {
               if (height <= 2 * min) return;
@@ -105,13 +114,12 @@ class _ChangePanesState extends State<ChangePanes> {
               widget.onResize?.call(ratio);
             },
           ),
-          Expanded(child: pane(true)),
         ],
       );
 
-      if (box.maxHeight < 159) {
+      if (box.maxHeight < 153) {
         return SingleChildScrollView(
-          child: SizedBox(height: 159, child: panes),
+          child: SizedBox(height: 153, child: panes),
         );
       }
 
