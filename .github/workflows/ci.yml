@@ -4,13 +4,15 @@ on:
   push:
     branches: [main]
   pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -76,3 +78,117 @@ jobs:
 
       - name: Build release
         run: flutter build ${{ matrix.target }} --release --no-pub
+
+      - name: Package Linux application
+        if: runner.os == 'Linux'
+        run: |
+          bundle=build/linux/x64/release/bundle
+          test -x "$bundle/git_bro"
+          test -s "$bundle/lib/libapp.so"
+          test -s "$bundle/lib/libflutter_linux_gtk.so"
+          test -d "$bundle/data/flutter_assets"
+
+          mkdir dist
+          cp -a "$bundle" "$RUNNER_TEMP/git-bro"
+          cp LICENSE "$RUNNER_TEMP/git-bro/"
+          tar -czf dist/git-bro-linux-x64.tar.gz -C "$RUNNER_TEMP" git-bro
+
+      - name: Package macOS application
+        if: runner.os == 'macOS'
+        run: |
+          app="build/macos/Build/Products/Release/Git Bro.app"
+          test -x "$app/Contents/MacOS/Git Bro"
+          lipo -archs "$app/Contents/MacOS/Git Bro"
+          codesign --verify --deep --strict "$app"
+
+          mkdir dist
+          ditto -c -k --sequesterRsrc --keepParent "$app" dist/git-bro-macos.zip
+
+      - name: Package Windows application
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $source = 'build/windows/x64/runner/Release'
+          $bundle = Join-Path $env:RUNNER_TEMP 'git-bro'
+
+          $required = @(
+            'git_bro.exe'
+            'flutter_windows.dll'
+            'data/app.so'
+            'data/flutter_assets'
+          )
+
+          foreach ($file in $required) {
+            if (-not (Test-Path -LiteralPath (Join-Path $source $file))) {
+              throw "Missing $file in the Windows build"
+            }
+          }
+
+          $files = @(
+            "$source/git_bro.exe"
+            "$source/*.dll"
+            "$source/data"
+            'LICENSE'
+          )
+          New-Item -ItemType Directory -Path 'dist', $bundle | Out-Null
+          Copy-Item -Path $files -Destination $bundle -Recurse
+          Compress-Archive -LiteralPath $bundle -DestinationPath dist/git-bro-windows-x64.zip
+
+      - name: Stage archive for the release
+        if: github.event_name == 'release'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-${{ matrix.target }}
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
+
+  publish:
+    name: Attach desktop downloads
+    if: github.event_name == 'release'
+    needs: desktop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: dist
+
+      - name: Upload applications and checksums
+        working-directory: dist
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          files=(git-bro-linux-x64.tar.gz git-bro-macos.zip git-bro-windows-x64.zip)
+
+          for file in "${files[@]}"; do
+            test -s "$file"
+          done
+
+          # Retries preserve existing downloads and checksum their published bytes.
+          attached=$(gh release view --json assets --jq '.assets[].name' -- "$TAG")
+
+          for file in "${files[@]}"; do
+            if grep -Fxq "$file" <<< "$attached"; then
+              gh release download --pattern "$file" --clobber -- "$TAG"
+            else
+              gh release upload -- "$TAG" "$file"
+            fi
+          done
+
+          sha256sum "${files[@]}" > SHA256SUMS
+
+          if grep -Fxq SHA256SUMS <<< "$attached"; then
+            gh release download --pattern SHA256SUMS --output - -- "$TAG" | cmp - SHA256SUMS
+          else
+            gh release upload -- "$TAG" SHA256SUMS
+          fi
