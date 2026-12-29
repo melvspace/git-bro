@@ -12,6 +12,7 @@ import {
   useGlobalShortcuts,
   type WorkspaceShortcutHandlers,
 } from './features/shell/useGlobalShortcuts'
+import { Workspace } from './features/workspace/Workspace'
 import { promptUser } from './state/dialog-store'
 import { usePreferencesStore } from './state/preferences-store'
 import { computeTabLabels, useTabsStore } from './state/tabs-store'
@@ -34,6 +35,17 @@ export function App() {
   const recordRecent = useTabsStore((s) => s.recordRecent)
   const removeRecent = useTabsStore((s) => s.removeRecent)
   const hydrateTabs = useTabsStore((s) => s.hydrate)
+
+  const registerShortcuts = useCallback(
+    (tabPath: string, handlers: WorkspaceShortcutHandlers | null) => {
+      if (handlers) {
+        workspaceRefs.current.set(tabPath, handlers)
+      } else {
+        workspaceRefs.current.delete(tabPath)
+      }
+    },
+    [],
+  )
 
   const openRepository = useCallback(
     async (directory?: string, remote?: string) => {
@@ -117,7 +129,6 @@ export function App() {
     return () => {
       cancelled = true
     }
-    // Run once at startup.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -134,9 +145,6 @@ export function App() {
     onAdjacentTab: selectAdjacent,
     getActiveWorkspace: () => (active ? (workspaceRefs.current.get(active) ?? null) : null),
   })
-
-  // Keep reference used for upcoming Workspace mount
-  void openWorktree
 
   if (!ready) {
     return <div className="h-full w-full bg-base" />
@@ -168,6 +176,20 @@ export function App() {
             onRemoveRecent={removeRecent}
           />
         )}
+
+        {paths.map((tabPath) => (
+          <div
+            key={tabPath}
+            className={tabPath === active ? 'h-full w-full' : 'hidden'}
+          >
+            <Workspace
+              path={tabPath}
+              active={tabPath === active}
+              onOpenWorktree={openWorktree}
+              onRegisterShortcuts={registerShortcuts}
+            />
+          </div>
+        ))}
       </main>
 
       <ContextMenuHost />
