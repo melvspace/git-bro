@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'changes.dart';
+import 'conflict.dart';
+import 'conflict_view.dart';
 import 'details.dart';
 import 'diff.dart';
 import 'history.dart';
@@ -316,16 +318,50 @@ class _WorkspaceState extends ConsumerState<Workspace> {
     }
   }
 
+  Future<void> resolve(Change change) async {
+    try {
+      final file = await ConflictFile.read(git, change);
+
+      if (!mounted) return;
+
+      if (file == null) {
+        final answer = await prompt(
+          context,
+          'Stage the current resolution?',
+          description:
+              'No editable text conflict was found in ${change.path}. Check the file or deletion in your editor before staging.',
+          confirm: 'Stage resolution',
+        );
+
+        if (answer != null && mounted) await perform(() => git.stage(change));
+
+        return;
+      }
+
+      final choices = await showDialog<List<Resolution>>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) =>
+            ConflictView(path: change.path, document: file.document),
+      );
+
+      if (choices != null && mounted) await perform(() => file.save(choices));
+    } catch (error) {
+      if (mounted) notice(context, error);
+    }
+  }
+
   Future<void> moveFiles(List<Change> files) async {
-    final conflict = files.first.status == 'U';
+    if (files.first.status == 'U') return resolve(files.first);
+
     final action = files.first.staged ? 'Unstage' : 'Stage';
 
-    if (conflict || files.length > 100) {
+    if (files.length > 100) {
       final answer = await prompt(
         context,
-        conflict ? 'Mark conflict resolved?' : '$action ${files.length} files?',
-        description: conflict ? files.first.path : widget.path,
-        confirm: conflict ? 'Stage resolution' : action,
+        '$action ${files.length} files?',
+        description: widget.path,
+        confirm: action,
       );
 
       if (answer == null || !mounted) return;
@@ -343,7 +379,9 @@ class _WorkspaceState extends ConsumerState<Workspace> {
             action(
               'Continue $operation',
               Icons.play_arrow,
-              () => execute([operation, '--continue']),
+              repo.tree.hasConflicts
+                  ? null
+                  : () => execute([operation, '--continue']),
             ),
             action(
               'Abort',
@@ -359,7 +397,7 @@ class _WorkspaceState extends ConsumerState<Workspace> {
         const ListTile(
           leading: Icon(Icons.warning_outlined, color: accent),
           title: Text('Unresolved conflicts'),
-          subtitle: Text('Resolve files, then stage each resolution.'),
+          subtitle: Text('Open a conflicted file to choose its resolution.'),
         ),
       Expanded(
         child: ChangePanes(
@@ -368,8 +406,9 @@ class _WorkspaceState extends ConsumerState<Workspace> {
           initialRatio: (prefs.integer('stageSplit') ?? 55) / 100,
           onResize: (value) => prefs.save('stageSplit', (value * 100).round()),
           onMove: moveFiles,
-          onView: (change) =>
-              view(change.path, git.diff(change), change: change),
+          onView: (change) => change.status == 'U'
+              ? resolve(change)
+              : view(change.path, git.diff(change), change: change),
         ),
       ),
       divider,
