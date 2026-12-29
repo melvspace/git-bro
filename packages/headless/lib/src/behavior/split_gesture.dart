@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 class SplitGesture extends StatefulWidget {
@@ -35,6 +36,7 @@ class _SplitGestureState extends State<SplitGesture> {
       onExit: (_) => setState(() => hover = false),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        dragStartBehavior: DragStartBehavior.down,
         onDoubleTap: widget.onReset,
         onPanEnd: (_) => widget.onEnd?.call(),
         onPanUpdate: (event) =>
