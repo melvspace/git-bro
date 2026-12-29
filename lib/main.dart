@@ -6,14 +6,23 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path/path.dart' as p;
-import 'package:shared_preferences/shared_preferences.dart';
 
+import 'preferences.dart';
 import 'repository.dart';
+import 'scale.dart';
 import 'style.dart';
 import 'workspace.dart';
 
-void main(List<String> args) {
-  runApp(ProviderScope(child: GitBro(initial: args.firstOrNull)));
+Future<void> main(List<String> args) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final preferences = await Preferences.load();
+
+  runApp(
+    ProviderScope(
+      overrides: [preferencesProvider.overrideWithValue(preferences)],
+      child: GitBro(initial: args.firstOrNull),
+    ),
+  );
 }
 
 class GitBro extends StatefulWidget {
@@ -47,6 +56,7 @@ class _GitBroState extends State<GitBro> {
   @override
   Widget build(BuildContext context) => MaterialApp.router(
     title: 'Git Bro',
+    builder: (_, child) => ScaledDesktop(child: child!),
     debugShowCheckedModeBanner: false,
     routerConfig: router,
     theme: ThemeData(
@@ -80,35 +90,31 @@ class _GitBroState extends State<GitBro> {
   );
 }
 
-class Desktop extends StatefulWidget {
+class Desktop extends ConsumerStatefulWidget {
   const Desktop({super.key, this.path, this.initial});
 
   final String? path, initial;
 
   @override
-  State<Desktop> createState() => _DesktopState();
+  ConsumerState<Desktop> createState() => _DesktopState();
 }
 
-class _DesktopState extends State<Desktop> {
+class _DesktopState extends ConsumerState<Desktop> {
   final tabs = <String>[];
-  final preferences = SharedPreferencesAsync();
+  late final preferences = ref.read(preferencesProvider);
   List<String> recent = [];
   bool busy = false;
 
   @override
   void initState() {
     super.initState();
-    load();
-  }
+    recent = preferences.strings('recent');
 
-  Future<void> load() async {
-    final saved = await preferences.getStringList('recent') ?? [];
-
-    if (!mounted) return;
-
-    setState(() => recent = saved);
-
-    if (widget.initial != null) await open(widget.initial);
+    if (widget.initial != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) open(widget.initial);
+      });
+    }
   }
 
   void select(String? path) {
@@ -152,7 +158,7 @@ class _DesktopState extends State<Desktop> {
         recent = [root, ...recent.where((s) => s != root).take(11)];
       });
       select(root);
-      await preferences.setStringList('recent', recent);
+      await preferences.save('recent', recent);
     } catch (error) {
       if (mounted) notice(context, error);
     } finally {
@@ -272,6 +278,7 @@ class _DesktopState extends State<Desktop> {
                         ],
                       ),
                     ),
+                    const ScaleMenu(),
                     action('Open', Icons.folder_open, open),
                     action('Clone', Icons.download_outlined, clone),
                     const SizedBox(width: 8),
