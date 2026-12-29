@@ -33,6 +33,11 @@ export function WorkspacePanels({
     () => usePreferencesStore.getState().getInt('detailsWidth') ?? 0,
   )
 
+  const refsWidthRef = useRef(refsWidth)
+  const detailsWidthRef = useRef(detailsWidth)
+  refsWidthRef.current = refsWidth
+  detailsWidthRef.current = detailsWidth
+
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
@@ -43,8 +48,10 @@ export function WorkspacePanels({
       }
     })
     observer.observe(el)
-    setWidth(el.clientWidth)
-    onWidthChange?.(el.clientWidth)
+    if (el.clientWidth > 0) {
+      setWidth(el.clientWidth)
+      onWidthChange?.(el.clientWidth)
+    }
     return () => observer.disconnect()
   }, [onWidthChange])
 
@@ -61,6 +68,23 @@ export function WorkspacePanels({
   const right = single || !showDetails ? width : Math.min(maxRight, Math.max(300, idealRight))
 
   const showGraph = !single || !showDetails
+
+  const handleLeftDrag = (delta: number) => {
+    const base = Math.min(maxLeft, Math.max(180, refsWidthRef.current))
+    const next = Math.min(maxLeft, Math.max(180, base + delta))
+    refsWidthRef.current = next
+    setRefsWidth(next)
+  }
+
+  const handleRightDrag = (delta: number) => {
+    const currentRight =
+      detailsWidthRef.current > 0
+        ? Math.min(maxRight, Math.max(300, detailsWidthRef.current))
+        : right
+    const next = Math.min(maxRight, Math.max(300, currentRight - delta))
+    detailsWidthRef.current = next
+    setDetailsWidth(next)
+  }
 
   return (
     <div ref={containerRef} className="relative flex min-h-0 flex-1 overflow-hidden">
@@ -96,9 +120,12 @@ export function WorkspacePanels({
         <SplitHandle
           axis="horizontal"
           offset={left}
-          onDrag={(delta) => setRefsWidth(Math.min(maxLeft, Math.max(180, left + delta)))}
-          onEnd={() => usePreferencesStore.getState().save('refsWidth', Math.round(refsWidth))}
+          onDrag={handleLeftDrag}
+          onEnd={() =>
+            usePreferencesStore.getState().save('refsWidth', Math.round(refsWidthRef.current))
+          }
           onReset={() => {
+            refsWidthRef.current = 226
             setRefsWidth(226)
             usePreferencesStore.getState().save('refsWidth', 226)
           }}
@@ -109,11 +136,12 @@ export function WorkspacePanels({
         <SplitHandle
           axis="horizontal"
           offset={width - right - 1}
-          onDrag={(delta) => setDetailsWidth(Math.min(maxRight, Math.max(300, right - delta)))}
+          onDrag={handleRightDrag}
           onEnd={() =>
-            usePreferencesStore.getState().save('detailsWidth', Math.round(detailsWidth))
+            usePreferencesStore.getState().save('detailsWidth', Math.round(detailsWidthRef.current))
           }
           onReset={() => {
+            detailsWidthRef.current = 0
             setDetailsWidth(0)
             usePreferencesStore.getState().save('detailsWidth', 0)
           }}

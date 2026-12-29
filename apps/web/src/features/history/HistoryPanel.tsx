@@ -65,6 +65,10 @@ export const HistoryPanel = forwardRef<
   const [fitGraph, setFitGraph] = useState<boolean>(
     () => usePreferencesStore.getState().getInt('fitGraph') === 1,
   )
+  const graphWidthRef = useRef<number | null>(graphWidth)
+  const fitGraphRef = useRef<boolean>(fitGraph)
+  graphWidthRef.current = graphWidth
+  fitGraphRef.current = fitGraph
   const [graphOffset, setGraphOffset] = useState(0)
   const [query, setQuery] = useState('')
   const [scope, setScope] = useState<string | null>(null)
@@ -179,6 +183,7 @@ export const HistoryPanel = forwardRef<
   const toggleFitGraph = () => {
     setFitGraph((prev) => {
       const next = !prev
+      fitGraphRef.current = next
       usePreferencesStore.getState().save('fitGraph', next ? 1 : 0)
       return next
     })
@@ -186,16 +191,20 @@ export const HistoryPanel = forwardRef<
 
   const handleGraphResize = (delta: number) => {
     if (!geometry || delta === 0) return
-    const start = fitGraph ? geometry.width : (graphWidth ?? geometry.width)
+    const start = fitGraphRef.current ? geometry.width : (graphWidthRef.current ?? geometry.width)
     const clampedStart = Math.min(geometry.maxWidth, Math.max(geometry.minWidth, start))
-    setGraphWidth(Math.min(geometry.maxWidth, Math.max(geometry.minWidth, clampedStart + delta)))
+    const next = Math.min(geometry.maxWidth, Math.max(geometry.minWidth, clampedStart + delta))
+    graphWidthRef.current = next
+    fitGraphRef.current = false
+    setGraphWidth(next)
     setFitGraph(false)
   }
 
   const handleGraphResizeEnd = () => {
-    if (graphWidth === null || fitGraph) return
+    const width = graphWidthRef.current
+    if (width === null || fitGraphRef.current) return
     const prefs = usePreferencesStore.getState()
-    prefs.save('graphWidth', Math.round(graphWidth))
+    prefs.save('graphWidth', Math.round(width))
     if (prefs.getInt('fitGraph') === 1) prefs.save('fitGraph', 0)
   }
 

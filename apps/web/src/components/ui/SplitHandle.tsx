@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 
 export function SplitHandle({
   axis,
@@ -16,6 +16,16 @@ export function SplitHandle({
   className?: string
 }) {
   const draggingRef = useRef(false)
+  const onDragRef = useRef(onDrag)
+  const onEndRef = useRef(onEnd)
+
+  useEffect(() => {
+    onDragRef.current = onDrag
+  }, [onDrag])
+
+  useEffect(() => {
+    onEndRef.current = onEnd
+  }, [onEnd])
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return
@@ -28,18 +38,21 @@ export function SplitHandle({
       const current = axis === 'horizontal' ? ev.clientX : ev.clientY
       const delta = current - last
       last = current
-      if (delta !== 0) onDrag(delta)
+      if (delta !== 0) onDragRef.current(delta)
     }
 
     const onUp = () => {
+      if (!draggingRef.current) return
       draggingRef.current = false
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
-      onEnd?.()
+      window.removeEventListener('pointercancel', onUp)
+      onEndRef.current?.()
     }
 
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
   }
 
   const isHorizontal = axis === 'horizontal'

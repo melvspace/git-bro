@@ -24,6 +24,9 @@ export function ChangePanes({
   const [ratio, setRatio] = useState<number>(
     () => (usePreferencesStore.getState().getInt('stageSplit') ?? 55) / 100,
   )
+  const ratioRef = useRef(ratio)
+  ratioRef.current = ratio
+
   const [filterText, setFilterText] = useState('')
 
   useEffect(() => {
@@ -31,11 +34,11 @@ export function ChangePanes({
     if (!el) return
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        setSplitHeight(entry.contentRect.height)
+        if (entry.contentRect.height > 0) setSplitHeight(entry.contentRect.height)
       }
     })
     observer.observe(el)
-    setSplitHeight(el.clientHeight)
+    if (el.clientHeight > 0) setSplitHeight(el.clientHeight)
     return () => observer.disconnect()
   }, [])
 
@@ -61,15 +64,22 @@ export function ChangePanes({
 
   const handleDrag = (delta: number) => {
     if (usableHeight <= 2 * minPane) return
-    const nextTop = Math.min(usableHeight - minPane, Math.max(minPane, topHeight + delta))
-    setRatio(nextTop / usableHeight)
+    const currentTop = Math.min(
+      usableHeight - minPane,
+      Math.max(minPane, usableHeight * ratioRef.current),
+    )
+    const nextTop = Math.min(usableHeight - minPane, Math.max(minPane, currentTop + delta))
+    const nextRatio = nextTop / usableHeight
+    ratioRef.current = nextRatio
+    setRatio(nextRatio)
   }
 
   const handleEnd = () => {
-    usePreferencesStore.getState().save('stageSplit', Math.round(ratio * 100))
+    usePreferencesStore.getState().save('stageSplit', Math.round(ratioRef.current * 100))
   }
 
   const handleReset = () => {
+    ratioRef.current = 0.55
     setRatio(0.55)
     usePreferencesStore.getState().save('stageSplit', 55)
   }
@@ -86,7 +96,10 @@ export function ChangePanes({
       />
       <div className="h-px shrink-0 bg-edge" />
 
-      <div ref={splitContainerRef} className="relative flex min-h-[153px] flex-1 flex-col overflow-hidden">
+      <div
+        ref={splitContainerRef}
+        className="relative flex min-h-[153px] flex-1 flex-col overflow-hidden"
+      >
         <div style={{ height: topHeight }} className="shrink-0 overflow-hidden">
           <ChangePane
             repoRoot={repoRoot}
