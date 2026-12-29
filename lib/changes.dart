@@ -211,6 +211,22 @@ class _ChangePaneState extends State<_ChangePane> {
       color: chosen ? edge : panel,
       child: InkWell(
         onTap: () => select(index),
+        onSecondaryTapUp: (event) => fileMenu(
+          context: context,
+          position: event.globalPosition,
+          path: file.path,
+          onView: () => widget.onView(file),
+          viewLabel: file.status == 'U' ? 'Resolve conflict…' : 'View changes',
+          move: files.any((entry) => entry.status == 'U')
+              ? null
+              : MenuAction(
+                  files.length == 1
+                      ? '$verb file'
+                      : '$verb ${files.length} files',
+                  widget.staged ? LucideIcons.minus : LucideIcons.plus,
+                  () => widget.onMove(files),
+                ),
+        ),
         child: Row(
           children: [
             SizedBox(

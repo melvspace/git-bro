@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -98,6 +99,13 @@ void main() {
         ),
       ),
     );
+    await tester.tap(find.text('project B'), buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Move tab to start'), findsOneWidget);
+    expect(find.text('Copy repository path'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
     final gesture = await tester.startGesture(
       tester.getCenter(find.text('project A')),
     );

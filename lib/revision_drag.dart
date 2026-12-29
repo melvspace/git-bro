@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:headless/ui_kit.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'files.dart';
 import 'revisions.dart';
 
 typedef RevisionDrop = void Function(
@@ -216,11 +217,9 @@ class _ComparisonState extends State<Comparison> {
                   itemBuilder: (_, i) {
                     final file = stats[i];
 
-                    return item(
-                      title: file.path,
-                      icon: LucideIcons.fileDiff,
-                      trailing: FileCounts(file: file),
-                      onTap: () => widget.onView(
+                    return FileStatRow(
+                      file: file,
+                      onView: () => widget.onView(
                         file.path,
                         repo.run([...args, '--', file.path], preview: true),
                       ),
@@ -234,23 +233,4 @@ class _ComparisonState extends State<Comparison> {
       ),
     ),
   );
-}
-
-class FileCounts extends StatelessWidget {
-  const FileCounts({super.key, required this.file});
-
-  final FileStat file;
-
-  @override
-  Widget build(BuildContext context) {
-    if (file.added == null) return const Text('Binary', style: mono);
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(' +${file.added}', style: mono.copyWith(color: green)),
-        Text('  -${file.removed}', style: mono.copyWith(color: accent)),
-      ],
-    );
-  }
 }

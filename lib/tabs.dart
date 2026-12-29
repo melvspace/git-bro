@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:headless/ui_kit.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path/path.dart' as p;
@@ -125,6 +126,41 @@ class _RepositoryTabsState extends State<RepositoryTabs> {
     super.dispose();
   }
 
+  void openMenu(String tab, Offset position) {
+    final index = widget.paths.indexOf(tab);
+
+    showActionMenu(
+      context: context,
+      position: position,
+      header: MenuHeading(title: p.basename(tab), icon: LucideIcons.folderGit2),
+      actions: [
+        MenuAction(
+          'Copy repository path',
+          LucideIcons.copy,
+          () => Clipboard.setData(ClipboardData(text: tab)),
+        ),
+        if (index > 0)
+          MenuAction(
+            'Move tab to start',
+            LucideIcons.arrowLeftToLine,
+            () => widget.onMove(index, 0),
+          ),
+        if (index < widget.paths.length - 1)
+          MenuAction(
+            'Move tab to end',
+            LucideIcons.arrowRightToLine,
+            () => widget.onMove(index, widget.paths.length - 1),
+          ),
+        MenuAction(
+          'Close tab',
+          LucideIcons.x,
+          () => widget.onClose(tab),
+          dividerBefore: true,
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Listener(
     onPointerSignal: (event) {
@@ -166,6 +202,8 @@ class _RepositoryTabsState extends State<RepositoryTabs> {
                       message: tab,
                       child: InkWell(
                         onTap: () => widget.onSelect(tab),
+                        onSecondaryTapUp: (event) =>
+                            openMenu(tab, event.globalPosition),
                         child: Padding(
                           padding: const EdgeInsets.only(left: 12),
                           child: Row(

@@ -8,7 +8,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'files.dart';
 import 'repository.dart';
-import 'revision_drag.dart';
 import 'revisions.dart';
 
 List<String> showArgs(String id) => [
@@ -158,32 +157,15 @@ class _CommitDetailsState extends ConsumerState<CommitDetails> {
             itemBuilder: (_, index) {
               final file = files[index];
 
-              return Material(
-                color: panel,
-                child: InkWell(
-                  onTap: () => widget.view(
+              return FileStatRow(
+                file: file,
+                onView: () => widget.view(
+                  file.path,
+                  git.run([
+                    ...showArgs(commit.id),
+                    '--',
                     file.path,
-                    git.run([
-                      ...showArgs(commit.id),
-                      '--',
-                      file.path,
-                    ], preview: true),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          LucideIcons.fileText,
-                          size: 16,
-                          color: muted,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(child: FileLabel(file.path)),
-                        FileCounts(file: file),
-                      ],
-                    ),
-                  ),
+                  ], preview: true),
                 ),
               );
             },

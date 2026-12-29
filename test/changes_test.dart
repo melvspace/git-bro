@@ -92,4 +92,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Stage all'), findsOneWidget);
   });
+
+  testWidgets('a file context menu stages only the chosen file', (
+    tester,
+  ) async {
+    final moves = <List<Change>>[];
+    await tester.pumpWidget(panes(' M a\x00 M b\x00', moves.add));
+    await tester.tap(find.text('b'), buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Copy relative path'), findsOneWidget);
+    await tester.tap(find.text('Stage file'));
+    await tester.pumpAndSettle();
+    expect(moves.single.single.path, 'b');
+  });
 }
