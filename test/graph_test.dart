@@ -13,6 +13,31 @@ Commit commit(String id, [List<String> parents = const []]) => Commit([
   'Change $id',
 ]);
 
+// Render the middle row with a blank row above and below to catch bleed.
+Future<int Function(int, int)> renderAlpha(
+  WidgetTester tester,
+  GraphPainter painter,
+  double scale,
+) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder)
+    ..scale(scale)
+    ..translate(0, 36);
+  painter.paint(canvas, const Size(200, 36));
+  final picture = recorder.endRecording();
+  final width = (200 * scale).ceil();
+  final rgba = await tester.runAsync(() async {
+    final image = await picture.toImage(width, (108 * scale).ceil());
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    image.dispose();
+
+    return bytes!;
+  });
+  picture.dispose();
+
+  return (int x, int y) => rgba!.getUint8(4 * (y * width + x) + 3);
+}
+
 void main() {
   test('parallel tracks meet at the shared parent even across pages', () {
     final history = [
@@ -225,6 +250,94 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('merge strokes fade only toward hidden lanes', (tester) async {
+    final row = layout([
+      commit('merge', List.generate(12, (i) => 'branch-$i')),
+    ]).single;
+    final geometry = GraphGeometry.fit(
+      12,
+      500,
+      preferredWidth: 181,
+    );
+
+    for (final scale in [1.0, 1.25, 1.5, 1.8]) {
+      for (final offset in [0.0, geometry.maxOffset / 2, geometry.maxOffset]) {
+        final painter = GraphPainter(
+          row: row,
+          geometry: geometry,
+          offset: offset,
+          head: false,
+        );
+        final alpha = await renderAlpha(
+          tester,
+          painter,
+          scale,
+        );
+
+        int at(double x) => alpha((x * scale).floor(), (54 * scale).floor());
+
+        void expectFade(double edge, double direction) {
+          final halfway = at(edge + direction * 12);
+          final tint = at(190);
+
+          expect(at(edge - direction * 2), tint);
+          expect(at(edge), closeTo(tint, 3));
+          expect(at(edge + direction * 6), lessThan(halfway));
+          expect(halfway, inInclusiveRange(110, 160));
+          expect(at(edge + direction * 18), greaterThan(halfway));
+        }
+
+        expect(at(90), 255);
+        expect(at(painter.marker), 255);
+
+        if (offset > 0) {
+          expectFade(geometry.left(offset), 1);
+        } else {
+          expect(at(40), 255);
+        }
+
+        if (offset < geometry.maxOffset) {
+          expectFade(geometry.right(offset), -1);
+        } else {
+          expect(at(140), 255);
+        }
+      }
+    }
+  });
+
+  testWidgets('straight tracks match the fade at both sides while panning', (
+    tester,
+  ) async {
+    final row = layout(
+      [
+        commit('branch-0', ['parent']),
+      ],
+      initial: List.generate(12, (i) => 'branch-$i'),
+    ).single;
+    final painter = GraphPainter(
+      row: row,
+      geometry: GraphGeometry.fit(
+        12,
+        500,
+        preferredWidth: 176,
+      ),
+      head: false,
+      offset: 2,
+    );
+    final alpha = await renderAlpha(
+      tester,
+      painter,
+      1,
+    );
+
+    // Sample above the row tint, halfway through each 24-pixel fade.
+    expect(alpha(46, 38), closeTo(128, 1));
+    expect(alpha(130, 38), closeTo(128, 1));
+    expect(alpha(74, 38), 255);
+    expect(alpha(18, 38), 0);
+    expect(alpha(158, 38), 0);
+  });
+
   testWidgets('tracks reach each edge without covering adjacent rows', (
     tester,
   ) async {
@@ -234,31 +347,18 @@ void main() {
     ])[1];
 
     for (final scale in [1.0, 1.5, 1.8]) {
-      final recorder = ui.PictureRecorder();
-      final canvas = Canvas(recorder)
-        ..scale(scale)
-        ..translate(0, 36);
       final painter = GraphPainter(
         row: row,
         geometry: GraphGeometry.fit(1, 200),
         head: false,
       );
-      painter.paint(canvas, const Size(200, 36));
-      final picture = recorder.endRecording();
-      final width = (200 * scale).ceil();
-      final rgba = await tester.runAsync(() async {
-        final image = await picture.toImage(width, (108 * scale).ceil());
-        final bytes = await image.toByteData(
-          format: ui.ImageByteFormat.rawRgba,
-        );
-        image.dispose();
+      final pixel = await renderAlpha(
+        tester,
+        painter,
+        scale,
+      );
 
-        return bytes!;
-      });
-      picture.dispose();
-
-      int alpha(int y) =>
-          rgba!.getUint8(4 * (y * width + (20 * scale).floor()) + 3);
+      int alpha(int y) => pixel((20 * scale).floor(), y);
 
       expect(alpha((36 * scale).floor() - 1), 0);
       expect(alpha((36 * scale).ceil()), 255);

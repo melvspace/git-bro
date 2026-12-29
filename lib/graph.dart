@@ -26,6 +26,7 @@ class GraphRow {
 
   int get extent => math.max(lane + 1, math.max(before.length, after.length));
   bool get merge => commit.parents.length > 1;
+  bool get hasBends => merge || before.indexOf(commit.id, lane + 1) >= 0;
 }
 
 // Each lane waits for its own parent. Parallel lanes meet at that parent,
@@ -371,6 +372,19 @@ class GraphPainter extends CustomPainter {
 
   Color laneColor(int index) => chartColors[index % chartColors.length];
 
+  // Use the same smoothstep for straight tracks and curved connectors.
+  static double _opacity(double t) => t * t * (3 - 2 * t);
+
+  static final _fadeMask = Paint()
+    ..isAntiAlias = false
+    ..blendMode = BlendMode.dstIn
+    ..shader = LinearGradient(
+      colors: [
+        for (var i = 0; i <= 16; i++)
+          Colors.black.withValues(alpha: _opacity(i / 16)),
+      ],
+    ).createShader(Offset.zero & const Size.square(1));
+
   @override
   void paint(Canvas canvas, Size size) {
     final middle = size.height / 2;
@@ -398,35 +412,68 @@ class GraphPainter extends CustomPainter {
 
     // Extend strokes through the clip for fractional zoom, keeping them
     // inside this row so they cannot paint over a neighbour's drop outline.
-    canvas.save();
-    canvas.clipRect(
-      Rect.fromLTRB(
-        geometry.left(offset),
-        0,
-        geometry.right(offset),
-        size.height,
-      ),
-      doAntiAlias: false,
+    final tracks = Rect.fromLTRB(
+      geometry.left(offset),
+      0,
+      geometry.right(offset),
+      size.height,
     );
+    final fade = math.min(24.0, tracks.width / 2);
+    final lastX =
+        geometry.center(row.extent - 1) - offset + pen.strokeWidth / 2;
+    final fadeLeft = offset > 0 && lastX > tracks.left;
+    final fadeRight =
+        offset < geometry.maxOffset && lastX > tracks.right - fade;
+    final fading = fade > 0 && (fadeLeft || fadeRight);
+
+    // Only forks and joins need a layer, so overlapping paths fade as one.
+    final mask = fading && row.hasBends;
+    canvas.save();
+    canvas.clipRect(tracks, doAntiAlias: false);
+
+    if (mask) canvas.saveLayer(tracks, Paint());
+
     canvas.translate(-offset, 0);
     final node = Offset(geometry.center(row.lane), middle);
     const top = -1.0;
     final bottom = size.height + 1;
 
-    void connect(int lane, double end) {
+    void vertical(int lane, double start, double end) {
       final x = geometry.center(lane);
-      pen.color = laneColor(lane);
+      final local = x - offset;
 
-      if (lane == row.lane) {
-        canvas.drawLine(
-          node,
-          Offset(x, end),
-          pen,
+      if (local < tracks.left || local > tracks.right) return;
+
+      final stroke = laneColor(lane);
+      pen.color = stroke;
+
+      if (fading && !mask) {
+        final distance = math.min(
+          fadeLeft ? local - tracks.left : fade,
+          fadeRight ? tracks.right - local : fade,
         );
+
+        if (distance < fade) {
+          pen.color = stroke.withValues(alpha: _opacity(distance / fade));
+        }
+      }
+
+      canvas.drawLine(
+        Offset(x, start),
+        Offset(x, end),
+        pen,
+      );
+    }
+
+    void connect(int lane, double end) {
+      if (lane == row.lane) {
+        vertical(lane, middle, end);
 
         return;
       }
 
+      final x = geometry.center(lane);
+      pen.color = laneColor(lane);
       final bend = math.min(9.0, (x - node.dx).abs() * 0.48);
       final path = Path()
         ..moveTo(node.dx, middle)
@@ -444,13 +491,7 @@ class GraphPainter extends CustomPainter {
     for (final (i, pending) in row.before.indexed) {
       if (pending == null || pending == row.commit.id) continue;
 
-      final x = geometry.center(i);
-      pen.color = laneColor(i);
-      canvas.drawLine(
-        Offset(x, top),
-        Offset(x, bottom),
-        pen,
-      );
+      vertical(i, top, bottom);
     }
 
     for (var i = row.extent - 1; i >= 0; i--) {
@@ -460,6 +501,31 @@ class GraphPainter extends CustomPainter {
 
       if (from != null) connect(i, top);
       if (row.after.elementAtOrNull(i) != null) connect(i, bottom);
+    }
+
+    if (mask) {
+      void fadeEdge(double edge, double width) {
+        canvas.save();
+        canvas.translate(edge + offset, 0);
+        canvas.scale(width, 1);
+        // Extend the clamped transparent end beyond the clip. Otherwise a
+        // fractional last pixel can retain part of the unmasked stroke.
+        canvas.drawRect(
+          Rect.fromLTRB(
+            -1,
+            top,
+            1,
+            bottom,
+          ),
+          _fadeMask,
+        );
+        canvas.restore();
+      }
+
+      if (fadeLeft) fadeEdge(tracks.left, fade);
+      if (fadeRight) fadeEdge(tracks.right, -fade);
+
+      canvas.restore();
     }
 
     canvas.restore();
