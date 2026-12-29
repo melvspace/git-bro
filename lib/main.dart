@@ -86,7 +86,7 @@ class Desktop extends ConsumerStatefulWidget {
 
 class _DesktopState extends ConsumerState<Desktop> {
   late final session = TabSession(preferences);
-  final visited = <String>{};
+  final workspaces = <String, GlobalKey<WorkspaceState>>{};
   late final preferences = ref.read(preferencesProvider);
   List<String> recent = [];
   bool busy = false;
@@ -103,7 +103,7 @@ class _DesktopState extends ConsumerState<Desktop> {
 
       if (mounted &&
           session.active != null &&
-          !visited.contains(session.active)) {
+          !workspaces.containsKey(session.active)) {
         navigate();
       }
     });
@@ -117,7 +117,9 @@ class _DesktopState extends ConsumerState<Desktop> {
   void navigate() {
     final path = session.active;
 
-    if (path != null) visited.add(path);
+    if (path != null) {
+      workspaces.putIfAbsent(path, GlobalKey<WorkspaceState>.new);
+    }
 
     context.go(
       path == null
@@ -190,7 +192,7 @@ class _DesktopState extends ConsumerState<Desktop> {
   void close(String path) {
     setState(() {
       session.close(path);
-      visited.remove(path);
+      workspaces.remove(path);
     });
 
     if (widget.path == path) navigate();
@@ -202,7 +204,7 @@ class _DesktopState extends ConsumerState<Desktop> {
     final tabs = session.paths;
     final labels = <String, String>{};
 
-    for (final tab in visited) {
+    for (final tab in workspaces.keys) {
       final label = ref.watch(
         repositoryProvider((tab, 500)).select((state) {
           final repo = state.value;
@@ -221,9 +223,24 @@ class _DesktopState extends ConsumerState<Desktop> {
     }
 
     final modifier = Platform.isMacOS;
+    final active = workspaces[path];
 
     return CallbackShortcuts(
       bindings: {
+        if (active != null) ...{
+          const SingleActivator(LogicalKeyboardKey.f5): () =>
+              active.currentState?.refresh(),
+          SingleActivator(
+            LogicalKeyboardKey.keyF,
+            meta: modifier,
+            control: !modifier,
+          ): () => active.currentState?.focusSearch(),
+          SingleActivator(
+            LogicalKeyboardKey.keyP,
+            meta: modifier,
+            control: !modifier,
+          ): () => active.currentState?.focusFiles(),
+        },
         const SingleActivator(LogicalKeyboardKey.tab, control: true): () =>
             select(session.adjacent(1)),
         const SingleActivator(
@@ -254,7 +271,7 @@ class _DesktopState extends ConsumerState<Desktop> {
       child: Scaffold(
         body: RepositoryDrop(
           open: open,
-          child: Focus(
+          child: FocusScope(
             autofocus: true,
             child: Column(
               children: [
@@ -304,8 +321,8 @@ class _DesktopState extends ConsumerState<Desktop> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      if (path == null || !visited.contains(path)) home(),
-                      for (final tab in visited)
+                      if (path == null || !workspaces.containsKey(path)) home(),
+                      for (final tab in workspaces.keys)
                         Offstage(
                           key: ValueKey(tab),
                           offstage: tab != path,
@@ -314,6 +331,7 @@ class _DesktopState extends ConsumerState<Desktop> {
                             child: ExcludeFocus(
                               excluding: path != tab,
                               child: Workspace(
+                                key: workspaces[tab],
                                 path: tab,
                                 active: path == tab,
                                 onOpenWorktree: openWorktree,

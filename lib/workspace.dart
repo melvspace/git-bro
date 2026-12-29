@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:headless/ui_kit.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -36,10 +35,10 @@ class Workspace extends ConsumerStatefulWidget {
   final bool active;
 
   @override
-  ConsumerState<Workspace> createState() => _WorkspaceState();
+  ConsumerState<Workspace> createState() => WorkspaceState();
 }
 
-class _WorkspaceState extends ConsumerState<Workspace> {
+class WorkspaceState extends ConsumerState<Workspace> {
   final history = GlobalKey<HistoryState>();
   final search = FocusNode();
   final fileSearch = FocusNode();
@@ -548,16 +547,23 @@ class _WorkspaceState extends ConsumerState<Workspace> {
     });
   }
 
-  void focusSearch() {
+  void focusSearch() => _focusFilter(search);
+
+  void focusFiles() => _focusFilter(fileSearch);
+
+  void _focusFilter(FocusNode target) {
     setState(() {
       overlay = false;
 
-      if (MediaQuery.sizeOf(context).width < WorkspacePanels.single) {
+      if (target == fileSearch) {
+        showDetails = true;
+      } else if (MediaQuery.sizeOf(context).width < WorkspacePanels.single) {
         showDetails = false;
       }
     });
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) search.requestFocus();
+      if (mounted && widget.active) target.requestFocus();
     });
   }
 
@@ -740,94 +746,68 @@ class _WorkspaceState extends ConsumerState<Workspace> {
       view: view,
     );
 
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.f5): refresh,
-        SingleActivator(
-          LogicalKeyboardKey.keyP,
-          meta: Platform.isMacOS,
-          control: !Platform.isMacOS,
-        ): () {
-          setState(() {
-            overlay = false;
-            showDetails = true;
-          });
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) fileSearch.requestFocus();
-          });
-        },
-        SingleActivator(
-          LogicalKeyboardKey.keyF,
-          meta: Platform.isMacOS,
-          control: !Platform.isMacOS,
-        ): focusSearch,
-      },
-      child: Focus(
-        autofocus: widget.active,
-        child: AbsorbPointer(
-          absorbing: busy,
-          child: Column(
-            children: [
-              toolbar(repo),
-              if (busy || state.isLoading)
-                const LinearProgressIndicator(minHeight: 1)
-              else
-                divider,
-              Expanded(
-                child: WorkspacePanels(
-                  showRefs: showRefs,
-                  showDetails: showDetails,
-                  overlay: overlay,
-                  dismiss: () => setState(() => overlay = false),
-                  references: sidebar(repo, menus),
-                  details: details(repo),
-                  graph: History(
-                    key: history,
-                    repo: repo,
-                    selected: selected?.id,
-                    onSelect: pick,
-                    onDrop: drop,
-                    onRefMenu: menus.reference,
-                    onBranch: (ref) => activateBranch(repo, ref),
-                    search: search,
-                    onMenu: menus.commit,
+    return AbsorbPointer(
+      absorbing: busy,
+      child: Column(
+        children: [
+          toolbar(repo),
+          if (busy || state.isLoading)
+            const LinearProgressIndicator(minHeight: 1)
+          else
+            divider,
+          Expanded(
+            child: WorkspacePanels(
+              showRefs: showRefs,
+              showDetails: showDetails,
+              overlay: overlay,
+              dismiss: () => setState(() => overlay = false),
+              references: sidebar(repo, menus),
+              details: details(repo),
+              graph: History(
+                key: history,
+                repo: repo,
+                selected: selected?.id,
+                onSelect: pick,
+                onDrop: drop,
+                onRefMenu: menus.reference,
+                onBranch: (ref) => activateBranch(repo, ref),
+                search: search,
+                onMenu: menus.commit,
+              ),
+            ),
+          ),
+          divider,
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 5,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.path,
+                    overflow: TextOverflow.ellipsis,
+                    style: captionStyle.copyWith(fontSize: 11),
                   ),
                 ),
-              ),
-              divider,
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 5,
+                Expanded(
+                  child: Text(
+                    repo.upstreamGone
+                        ? '${repo.upstream} (gone)'
+                        : repo.upstream == null
+                        ? repo.branch
+                        : '${repo.upstream}   ↑ ${repo.ahead}   ↓ ${repo.behind}',
+                    textAlign: TextAlign.right,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: captionStyle.copyWith(fontSize: 11),
+                  ),
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        widget.path,
-                        overflow: TextOverflow.ellipsis,
-                        style: captionStyle.copyWith(fontSize: 11),
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        repo.upstreamGone
-                            ? '${repo.upstream} (gone)'
-                            : repo.upstream == null
-                            ? repo.branch
-                            : '${repo.upstream}   ↑ ${repo.ahead}   ↓ ${repo.behind}',
-                        textAlign: TextAlign.right,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: captionStyle.copyWith(fontSize: 11),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

@@ -5,11 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:git_bro/changes.dart';
+import 'package:git_bro/history.dart';
 import 'package:git_bro/main.dart';
 import 'package:git_bro/preferences.dart';
 import 'package:git_bro/repository.dart';
 import 'package:git_bro/tabs.dart';
 import 'package:path/path.dart' as p;
+
+import 'workflows_test.dart' show fixture;
 
 void main() {
   final a = p.join(Directory.systemTemp.path, 'project A');
@@ -36,6 +40,74 @@ void main() {
     expect(TabSession(prefs).active, isNull);
     expect(TabSession(prefs).paths, [c, a]);
   });
+
+  testWidgets(
+    'shortcuts reach the active tab on launch, after Escape and after switching',
+    (tester) async {
+      final repo = await tester.runAsync(() async {
+        final git = await fixture();
+
+        return Repository.open(git.root);
+      });
+      final prefs = Preferences.memory({
+        'session': [a, a, b],
+      });
+      final reads = <String>[];
+      final modifier = Platform.isMacOS
+          ? LogicalKeyboardKey.metaLeft
+          : LogicalKeyboardKey.controlLeft;
+
+      Future<void> shortcut(LogicalKeyboardKey key) async {
+        await tester.sendKeyDownEvent(modifier);
+        await tester.sendKeyEvent(key);
+        await tester.sendKeyUpEvent(modifier);
+        await tester.pumpAndSettle();
+      }
+
+      bool focused(Type panel) {
+        final field = find.descendant(
+          of: find.byType(panel),
+          matching: find.byType(TextField),
+        );
+
+        return tester.widget<TextField>(field.first).focusNode!.hasFocus;
+      }
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            preferencesProvider.overrideWithValue(prefs),
+            for (final path in [a, b])
+              repositoryProvider((path, 500)).overrideWith((_) async {
+                reads.add(path);
+
+                return repo!;
+              }),
+          ],
+          child: const GitBro(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await shortcut(LogicalKeyboardKey.keyF);
+      expect(focused(History), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(focused(History), isFalse);
+
+      await shortcut(LogicalKeyboardKey.keyP);
+      expect(focused(ChangePanes), isTrue);
+      await tester.tap(find.text('project B'));
+      await tester.pumpAndSettle();
+      await shortcut(LogicalKeyboardKey.keyF);
+      expect(focused(History), isTrue);
+      expect(reads, [a, b]);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.f5);
+      await tester.pumpAndSettle();
+      expect(reads, [a, b, b]);
+    },
+  );
 
   testWidgets(
     'restores only the active workspace and lazily loads missing tabs',
