@@ -41,6 +41,8 @@ enum RefGroup {
 
   final String prefix, label;
   final IconData icon;
+
+  double get rowHeight => this == worktree ? 44 : 30;
 }
 
 class RefNode {
@@ -239,13 +241,18 @@ class ReferencePanel extends ConsumerStatefulWidget {
 
 class _ReferencePanelState extends ConsumerState<ReferencePanel> {
   final search = TextEditingController();
-  final scroll = ScrollController();
+  final scroll = {
+    for (final group in RefGroup.values) group: ScrollController(),
+  };
   late final preferences = ref.read(preferencesProvider);
-  late final expanded = <String>{};
+  final expanded = <String>{};
+  final hiddenMatches = <String>{};
+  final sections = <RefGroup, List<RefNode>>{};
   late RefTree tree;
-  late List<RefNode> rows;
+  String preferred = RefGroup.local.prefix;
 
   String get preferenceKey => 'folders:${widget.repo.root}';
+  String get sizeKey => 'refSizes:${widget.repo.root}';
   String get current => 'refs/heads/${widget.repo.branch}';
   bool get filtering => search.text.trim().isNotEmpty;
 
@@ -264,6 +271,7 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
     }
 
     rebuildTree();
+    revealCurrent();
   }
 
   @override
@@ -272,16 +280,49 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
 
     if (oldWidget.repo == widget.repo) return;
 
-    if (oldWidget.repo.branch != widget.repo.branch) expandCurrent();
+    final changed = oldWidget.repo.branch != widget.repo.branch;
+
+    if (changed) expandCurrent();
 
     rebuildTree();
+
+    if (changed) revealCurrent();
   }
 
   @override
   void dispose() {
     search.dispose();
-    scroll.dispose();
+
+    for (final controller in scroll.values) {
+      controller.dispose();
+    }
+
     super.dispose();
+  }
+
+  void revealCurrent() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || filtering) return;
+
+      for (final group in [RefGroup.local, RefGroup.worktree]) {
+        final controller = scroll[group]!;
+
+        if (!controller.hasClients) continue;
+
+        final path = group == RefGroup.local ? current : widget.repo.root;
+        final index = sections[group]!.indexWhere((node) => node.path == path);
+
+        if (index <= 0) continue;
+
+        final top = (index - 1) * group.rowHeight;
+        final position = controller.position;
+        final bottom = top + group.rowHeight - position.viewportDimension;
+
+        if (top < controller.offset || bottom > controller.offset) {
+          controller.jumpTo(top.clamp(0, position.maxScrollExtent));
+        }
+      }
+    });
   }
 
   void expandCurrent() {
@@ -301,27 +342,47 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
       remotes: widget.repo.remotes,
       worktrees: widget.repo.worktrees,
     );
-    rows = tree.visible(expanded, searching: filtering);
+    updateSections();
+  }
+
+  void updateSections() {
+    sections.clear();
+
+    for (final node in tree.visible(expanded, searching: filtering)) {
+      if (!node.section && hiddenMatches.contains(node.group.prefix)) continue;
+
+      (sections[node.group] ??= []).add(node);
+    }
   }
 
   void filter() {
+    hiddenMatches.clear();
     setState(rebuildTree);
-
-    if (scroll.hasClients) scroll.jumpTo(0);
   }
 
-  void toggle(String path) {
+  void toggle(RefNode node, bool open) {
     setState(() {
-      if (!expanded.add(path)) expanded.remove(path);
+      if (!open) preferred = node.group.prefix;
 
-      rows = tree.visible(expanded);
+      if (filtering) {
+        if (open) {
+          hiddenMatches.add(node.path);
+        } else {
+          hiddenMatches.remove(node.path);
+        }
+      } else if (open) {
+        expanded.remove(node.path);
+      } else {
+        expanded.add(node.path);
+      }
+
+      updateSections();
     });
-    preferences.save(preferenceKey, ['v2', ...expanded]);
+
+    if (!filtering) preferences.save(preferenceKey, ['v2', ...expanded]);
   }
 
-  Widget nodeRow(BuildContext context, int index) {
-    final node = rows[index];
-
+  Widget nodeRow(RefNode node, {bool? sectionOpen}) {
     if (node.worktree case final tree?) {
       return _WorktreeRow(
         tree: tree,
@@ -331,8 +392,9 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
     }
 
     final active = node.path == current;
-    final open = filtering || expanded.contains(node.path);
+    final open = sectionOpen ?? (filtering || expanded.contains(node.path));
     final folder = node.folder;
+    final empty = node.section && node.count == 0 && node.folders.isEmpty;
     final stash = node.group == RefGroup.stash && !folder;
     final indent = (node.depth * 13.0).clamp(0.0, 76.0);
     final branch =
@@ -353,7 +415,7 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
 
     void activate() {
       if (folder) {
-        if (!filtering) toggle(node.path);
+        if (node.section || !filtering) toggle(node, open);
       } else {
         widget.onRef(node.path);
       }
@@ -365,9 +427,13 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
     }
 
     final row = Material(
-      color: active ? green.withValues(alpha: 0.08) : panel,
+      color: node.section
+          ? raised
+          : active
+          ? green.withValues(alpha: 0.08)
+          : panel,
       child: InkWell(
-        onTap: stash ? null : activate,
+        onTap: stash || empty ? null : activate,
         onDoubleTap: branch && widget.onBranch != null
             ? () => widget.onBranch!(node.path)
             : null,
@@ -381,7 +447,7 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
                 Icon(
                   open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
                   size: 13,
-                  color: muted,
+                  color: empty ? border : muted,
                 ),
                 const SizedBox(width: 5),
               ],
@@ -395,7 +461,7 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
               ],
               Expanded(
                 child: Tooltip(
-                  message: stash ? node.name : node.path,
+                  message: stash || node.section ? node.name : node.path,
                   child: Text(
                     node.section ? node.name.toUpperCase() : node.name,
                     maxLines: 1,
@@ -436,6 +502,8 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
       ),
     );
 
+    if (empty) return row;
+
     if (folder) {
       final tile = open
           ? row
@@ -468,6 +536,46 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
     );
   }
 
+  SidebarSection section(RefGroup group, List<RefNode> rows) {
+    final count = rows.length - 1;
+    final key = (widget.repo.root, group);
+
+    return SidebarSection(
+      id: group.prefix,
+      rowHeight: group.rowHeight,
+      rowCount: count,
+      header: (open) => Semantics(
+        header: true,
+        expanded: open,
+        child: nodeRow(rows.first, sectionOpen: open),
+      ),
+      child: ListView.builder(
+        key: filtering ? ValueKey((key, search.text)) : PageStorageKey(key),
+        primary: false,
+        controller: filtering ? null : scroll[group],
+        padding: EdgeInsets.zero,
+        itemExtent: group.rowHeight,
+        itemCount: count,
+        itemBuilder: (_, index) => nodeRow(rows[index + 1]),
+      ),
+    );
+  }
+
+  Map<String, double> loadSizes() {
+    final saved = preferences.strings(sizeKey);
+    final sizes = <String, double>{};
+
+    for (var i = 0; i + 1 < saved.length; i += 2) {
+      final weight = double.tryParse(saved[i + 1]);
+
+      if (weight != null && weight > 0 && weight <= RefGroup.values.length) {
+        sizes[saved[i]] = weight;
+      }
+    }
+
+    return sizes;
+  }
+
   @override
   Widget build(BuildContext context) => ColoredBox(
     color: panel,
@@ -495,15 +603,24 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
         ),
         divider,
         Expanded(
-          child: rows.isEmpty
+          child: sections.isEmpty
               ? const Center(child: Text('No matching refs'))
-              : ListView.builder(
-                  controller: scroll,
-                  itemExtentBuilder: (i, _) => i < rows.length
-                      ? (rows[i].worktree == null ? 30 : 44)
-                      : null,
-                  itemBuilder: nodeRow,
-                  itemCount: rows.length,
+              : SectionColumn(
+                  key: ValueKey((widget.repo.root, filtering)),
+                  preferred: preferred,
+                  weights: filtering ? const {} : loadSizes(),
+                  onResize: filtering
+                      ? null
+                      : (sizes) => preferences.save(sizeKey, [
+                          for (final entry in sizes.entries) ...[
+                            entry.key,
+                            entry.value.toString(),
+                          ],
+                        ]),
+                  sections: [
+                    for (final entry in sections.entries)
+                      section(entry.key, entry.value),
+                  ],
                 ),
         ),
       ],
@@ -524,7 +641,7 @@ class _WorktreeRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: current ? raised : panel,
+    color: current ? green.withValues(alpha: 0.08) : panel,
     child: InkWell(
       onTap: onOpen,
       onSecondaryTapUp: (event) => showActionMenu(
