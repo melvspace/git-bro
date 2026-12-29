@@ -306,10 +306,10 @@ class _ChangePaneState extends State<_ChangePane> {
           child: Column(
             children: [
               Container(
-                height: 36,
                 color: raised,
-                padding: const EdgeInsets.only(left: 12, right: 4),
-                child: Row(
+                padding: const EdgeInsets.only(left: 12),
+                child: DesktopToolbar(
+                  height: 36,
                   children: [
                     Expanded(
                       child: Text(

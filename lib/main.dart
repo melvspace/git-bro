@@ -282,53 +282,49 @@ class _DesktopState extends ConsumerState<Desktop> {
             autofocus: true,
             child: Column(
               children: [
-                SizedBox(
-                  height: 42,
-                  child: Row(
-                    children: [
-                      TextButton.icon(
-                        onPressed: () => select(null),
-                        icon: const _AppMark(size: 19),
-                        label: const Text(
-                          'Git Bro',
-                          style: TextStyle(fontWeight: FontWeight.bold),
+                DesktopToolbar(
+                  children: [
+                    TextButton.icon(
+                      onPressed: () => select(null),
+                      icon: const _AppMark(size: 19),
+                      label: const Text(
+                        'Git Bro',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    vertical,
+                    Expanded(
+                      child: Consumer(
+                        builder: (_, ref, _) => RepositoryTabs(
+                          paths: List.of(tabs),
+                          labels: tabLabels(ref),
+                          active: path,
+                          onSelect: select,
+                          onClose: close,
+                          onMove: (from, to) =>
+                              setState(() => session.move(from, to)),
                         ),
                       ),
-                      vertical,
-                      Expanded(
-                        child: Consumer(
-                          builder: (_, ref, _) => RepositoryTabs(
-                            paths: List.of(tabs),
-                            labels: tabLabels(ref),
-                            active: path,
-                            onSelect: select,
-                            onClose: close,
-                            onMove: (from, to) =>
-                                setState(() => session.move(from, to)),
-                          ),
-                        ),
+                    ),
+                    IconButton(
+                      tooltip: 'New tab',
+                      onPressed: () => select(null),
+                      icon: const Icon(LucideIcons.plus, size: 18),
+                    ),
+                    const ScaleMenu(),
+                    if (MediaQuery.sizeOf(context).width > 650) ...[
+                      action(
+                        'Open',
+                        LucideIcons.folderOpen,
+                        open,
                       ),
-                      IconButton(
-                        tooltip: 'New tab',
-                        onPressed: () => select(null),
-                        icon: const Icon(LucideIcons.plus, size: 18),
+                      action(
+                        'Clone',
+                        LucideIcons.download,
+                        clone,
                       ),
-                      const ScaleMenu(),
-                      if (MediaQuery.sizeOf(context).width > 650) ...[
-                        action(
-                          'Open',
-                          LucideIcons.folderOpen,
-                          open,
-                        ),
-                        action(
-                          'Clone',
-                          LucideIcons.download,
-                          clone,
-                        ),
-                      ],
-                      const SizedBox(width: 8),
                     ],
-                  ),
+                  ],
                 ),
                 if (busy)
                   const LinearProgressIndicator(minHeight: 2)

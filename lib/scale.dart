@@ -100,7 +100,10 @@ class ScaleMenu extends ConsumerWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.all(10),
-          child: Text('$percent%', style: mono.copyWith(color: muted)),
+          child: Center(
+            widthFactor: 1,
+            child: Text('$percent%', style: mono.copyWith(color: muted)),
+          ),
         ),
       ),
     );

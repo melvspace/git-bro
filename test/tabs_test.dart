@@ -1,7 +1,9 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +13,7 @@ import 'package:git_bro/main.dart';
 import 'package:git_bro/preferences.dart';
 import 'package:git_bro/repository.dart';
 import 'package:git_bro/tabs.dart';
+import 'package:headless/ui_kit.dart';
 import 'package:path/path.dart' as p;
 
 import 'git_fixture.dart';
@@ -19,6 +22,82 @@ void main() {
   final a = p.join(Directory.systemTemp.path, 'project A');
   final b = p.join(Directory.systemTemp.path, 'project B');
   final c = p.join(Directory.systemTemp.path, 'project C');
+
+  testWidgets('toolbar and tab hover fills reach every edge', (tester) async {
+    final boundary = GlobalKey();
+    final session = TabSession(Preferences.memory())
+      ..select(a)
+      ..select(b);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: graphiteTheme(),
+        home: Scaffold(
+          body: RepaintBoundary(
+            key: boundary,
+            child: DesktopToolbar(
+              children: [
+                action(
+                  'Fetch',
+                  Icons.download,
+                  () {},
+                ),
+                Expanded(
+                  child: RepositoryTabs(
+                    paths: session.paths,
+                    active: session.active,
+                    onSelect: session.select,
+                    onClose: session.close,
+                    onMove: session.move,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(600, 150));
+    await tester.pumpAndSettle();
+    addTearDown(mouse.removePointer);
+    final bar = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(boundary),
+    );
+
+    Future<int> fill(Rect box) async {
+      final image = (await tester.runAsync(bar.toImage))!;
+      final bytes = await tester.runAsync(
+        () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
+      );
+
+      int pixel(int x, int y) => bytes!.getUint32(4 * (image.width * y + x));
+
+      final left = box.left.ceil() + 1;
+      final right = box.right.floor() - 3;
+      final bottom = image.height - 2;
+      final color = pixel(left, 1);
+      expect(pixel(left, bottom), color);
+      expect(pixel(right, 1), color);
+      expect(pixel(right, bottom), color);
+      image.dispose();
+
+      return color;
+    }
+
+    for (final finder in [find.byType(TextButton), find.byKey(ValueKey(a))]) {
+      final rect = tester.getRect(finder);
+      final normal = await fill(rect);
+      await mouse.moveTo(rect.centerLeft + const Offset(8, 0));
+      await tester.pumpAndSettle();
+      expect(await fill(rect), isNot(normal));
+    }
+
+    await tester.tap(find.byTooltip('Close tab').first);
+    expect(session.paths, [b]);
+    expect(session.active, b);
+  });
 
   test('remembers order, active tab, Home and closes without duplicates', () {
     final prefs = Preferences.memory();

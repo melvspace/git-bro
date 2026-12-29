@@ -3,6 +3,13 @@ import 'package:flutter/material.dart';
 import 'tokens.dart';
 
 ThemeData graphiteTheme() {
+  const overlay = WidgetStateProperty<Color?>.fromMap({
+    WidgetState.disabled: Colors.transparent,
+    WidgetState.pressed: pressOverlay,
+    WidgetState.focused: focusOverlay,
+    WidgetState.hovered: hoverOverlay,
+    WidgetState.any: Colors.transparent,
+  });
   const input = OutlineInputBorder(
     borderRadius: controlRadius,
     borderSide: BorderSide(color: border),
@@ -35,9 +42,9 @@ ThemeData graphiteTheme() {
       outlineVariant: edge,
     ),
     splashFactory: NoSplash.splashFactory,
-    hoverColor: ink.withValues(alpha: 0.06),
-    focusColor: accent.withValues(alpha: 0.12),
-    highlightColor: ink.withValues(alpha: 0.08),
+    hoverColor: hoverOverlay,
+    focusColor: focusOverlay,
+    highlightColor: pressOverlay,
     dividerColor: edge,
     dividerTheme: const DividerThemeData(color: edge, thickness: 1),
     visualDensity: VisualDensity.compact,
@@ -59,9 +66,8 @@ ThemeData graphiteTheme() {
         padding: const EdgeInsets.all(6),
         minimumSize: const Size.square(36),
         foregroundColor: muted,
-        hoverColor: hoverFill,
         iconSize: 16,
-      ),
+      ).copyWith(overlayColor: overlay),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
@@ -71,7 +77,7 @@ ThemeData graphiteTheme() {
         shape: controlShape,
         textStyle: controlStyle,
         iconSize: 16,
-      ),
+      ).copyWith(overlayColor: overlay),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(

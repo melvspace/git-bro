@@ -45,8 +45,9 @@ class _DiffViewState extends ConsumerState<DiffView> {
 
     return Container(
       color: raised,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-      child: Row(
+      padding: const EdgeInsets.only(left: 12),
+      child: DesktopToolbar(
+        height: selectable ? 36 : 24,
         children: [
           Expanded(
             child: Text(
@@ -181,7 +182,8 @@ class _DiffViewState extends ConsumerState<DiffView> {
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          Row(
+          DesktopToolbar(
+            height: 36,
             children: [
               const SizedBox(width: 16),
               Expanded(

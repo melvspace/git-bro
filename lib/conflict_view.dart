@@ -55,8 +55,9 @@ class _ConflictViewState extends State<ConflictView> {
         children: [
           Container(
             color: raised,
-            padding: const EdgeInsets.only(left: 14, right: 6),
-            child: Row(
+            padding: const EdgeInsets.only(left: 14),
+            child: DesktopToolbar(
+              height: 36,
               children: [
                 Expanded(
                   child: Text(
@@ -90,8 +91,9 @@ class _ConflictViewState extends State<ConflictView> {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.only(left: 14, right: 6),
-            child: Row(
+            padding: const EdgeInsets.only(left: 14),
+            child: DesktopToolbar(
+              height: 36,
               children: [
                 Expanded(
                   child: Text(
@@ -120,7 +122,8 @@ class _ConflictViewState extends State<ConflictView> {
               child: code(widget.document.result(choices.cast<Resolution>())),
             )
           else ...[
-            Row(
+            DesktopToolbar(
+              height: 36,
               children: [
                 IconButton(
                   tooltip: 'Previous conflict',

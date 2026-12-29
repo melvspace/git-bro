@@ -188,62 +188,72 @@ class _RepositoryTabsState extends State<RepositoryTabs> {
         final selected = tab == widget.active;
         final label = widget.labels[tab];
 
-        return Material(
+        return Semantics(
           key: ValueKey(tab),
-          color: selected ? raised : panel,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(
-                top: BorderSide(color: selected ? accent : panel, width: 2),
-                right: const BorderSide(color: base),
+          selected: selected,
+          child: Material(
+            color: selected ? raised : panel,
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                border: Border(
+                  top: selected
+                      ? const BorderSide(color: accent, width: 2)
+                      : BorderSide.none,
+                  right: const BorderSide(color: base),
+                ),
               ),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: ReorderableDragStartListener(
-                    index: index,
-                    child: Tooltip(
-                      message: tab,
-                      child: InkWell(
-                        onTap: () => widget.onSelect(tab),
-                        onSecondaryTapUp: (event) =>
-                            openMenu(tab, event.globalPosition),
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 12),
-                          child: Row(
-                            children: [
-                              Icon(
-                                label == null
-                                    ? LucideIcons.folder
-                                    : LucideIcons.folderGit2,
-                                size: 15,
-                                color: selected ? accent : muted,
-                              ),
-                              const SizedBox(width: 7),
-                              Expanded(
-                                child: Text(
-                                  label ?? p.basename(tab),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: selected ? ink : muted,
+              child: InkWell(
+                onTap: () => widget.onSelect(tab),
+                onSecondaryTapUp: (event) =>
+                    openMenu(tab, event.globalPosition),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: ReorderableDragStartListener(
+                        index: index,
+                        child: Tooltip(
+                          message: tab,
+                          child: ColoredBox(
+                            color: Colors.transparent,
+                            child: Padding(
+                              padding: const EdgeInsets.only(left: 12),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    label == null
+                                        ? LucideIcons.folder
+                                        : LucideIcons.folderGit2,
+                                    size: 15,
+                                    color: selected ? accent : muted,
                                   ),
-                                ),
+                                  const SizedBox(width: 7),
+                                  Expanded(
+                                    child: Text(
+                                      label ?? p.basename(tab),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: selected ? ink : muted,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+                    IconButton(
+                      tooltip: 'Close tab',
+                      onPressed: () => widget.onClose(tab),
+                      icon: const Icon(LucideIcons.x, size: 15),
+                    ),
+                  ],
                 ),
-                IconButton(
-                  tooltip: 'Close tab',
-                  onPressed: () => widget.onClose(tab),
-                  icon: const Icon(LucideIcons.x, size: 15),
-                ),
-              ],
+              ),
             ),
           ),
         );

@@ -2,6 +2,38 @@ import 'package:flutter/material.dart';
 
 import '../ui_kit/tokens.dart';
 
+class DesktopToolbar extends StatelessWidget {
+  const DesktopToolbar({
+    super.key,
+    required this.children,
+    this.height = 42,
+  });
+
+  final List<Widget> children;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    const shape = WidgetStatePropertyAll(RoundedRectangleBorder());
+    final size = WidgetStatePropertyAll(Size.fromHeight(height));
+    final theme = Theme.of(context);
+
+    ButtonStyle style(ButtonStyle? base) =>
+        (base ?? const ButtonStyle()).copyWith(shape: shape, fixedSize: size);
+
+    return TextButtonTheme(
+      data: TextButtonThemeData(style: style(theme.textButtonTheme.style)),
+      child: IconButtonTheme(
+        data: IconButtonThemeData(style: style(theme.iconButtonTheme.style)),
+        child: SizedBox(
+          height: height,
+          child: Row(children: children),
+        ),
+      ),
+    );
+  }
+}
+
 Widget label(String value) => Padding(
   padding: const EdgeInsets.fromLTRB(
     14,

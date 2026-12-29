@@ -627,105 +627,100 @@ class WorkspaceState extends ConsumerState<Workspace> {
       );
     }
 
-    return SizedBox(
+    return DesktopToolbar(
       height: 44,
-      child: Row(
-        children: [
-          TapRegion(
-            groupId: WorkspacePanels,
-            child: IconButton(
-              tooltip: 'Toggle references',
-              onPressed: toggleRefs,
-              icon: const Icon(LucideIcons.panelLeft, size: 17),
-            ),
+      children: [
+        TapRegion(
+          groupId: WorkspacePanels,
+          child: IconButton(
+            tooltip: 'Toggle references',
+            onPressed: toggleRefs,
+            icon: const Icon(LucideIcons.panelLeft, size: 17),
           ),
-          if (width > 540)
-            Container(
-              constraints: BoxConstraints(maxWidth: width * 0.17),
-              padding: const EdgeInsets.only(right: 14),
-              child: Tooltip(
-                message: repo.branch,
-                child: Text(
-                  repo.branch,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: green,
-                    fontWeight: FontWeight.w600,
-                  ),
+        ),
+        if (width > 540)
+          Container(
+            constraints: BoxConstraints(maxWidth: width * 0.17),
+            padding: const EdgeInsets.only(left: 6, right: 14),
+            child: Tooltip(
+              message: repo.branch,
+              child: Text(
+                repo.branch,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: green,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
-          vertical,
-          Expanded(
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                tool(
-                  'Fetch',
-                  LucideIcons.cloudDownload,
-                  repo.remotes.isEmpty
-                      ? null
-                      : () => execute(['fetch', '--all']),
-                ),
-                tool(
-                  repo.behind == 0 ? 'Pull' : 'Pull ${repo.behind}',
-                  LucideIcons.arrowDown,
-                  repo.upstream == null || repo.upstreamGone
-                      ? null
-                      : () => execute(['pull', '--ff-only']),
-                ),
-                tool(
-                  repo.ahead == 0 ? 'Push' : 'Push ${repo.ahead}',
-                  LucideIcons.arrowUp,
-                  repo.remotes.isEmpty ||
-                          !repo.refs.containsKey(repo.currentRef)
-                      ? null
-                      : () => push(Revision.ref(repo, repo.currentRef!)),
-                ),
-                vertical,
-                tool(
-                  'Branch',
-                  LucideIcons.gitBranchPlus,
-                  () => named('branch'),
-                ),
-                tool(
-                  'Tag',
-                  LucideIcons.tag,
-                  () => named('tag'),
-                ),
-                tool(
-                  'Stash',
-                  LucideIcons.archive,
-                  repo.tree.count == 0 ? null : stash,
-                ),
-              ],
-            ),
           ),
-          tool(
-            'Changes',
-            LucideIcons.fileDiff,
-            () => pick(null),
+        vertical,
+        Expanded(
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              tool(
+                'Fetch',
+                LucideIcons.cloudDownload,
+                repo.remotes.isEmpty ? null : () => execute(['fetch', '--all']),
+              ),
+              tool(
+                repo.behind == 0 ? 'Pull' : 'Pull ${repo.behind}',
+                LucideIcons.arrowDown,
+                repo.upstream == null || repo.upstreamGone
+                    ? null
+                    : () => execute(['pull', '--ff-only']),
+              ),
+              tool(
+                repo.ahead == 0 ? 'Push' : 'Push ${repo.ahead}',
+                LucideIcons.arrowUp,
+                repo.remotes.isEmpty || !repo.refs.containsKey(repo.currentRef)
+                    ? null
+                    : () => push(Revision.ref(repo, repo.currentRef!)),
+              ),
+              vertical,
+              tool(
+                'Branch',
+                LucideIcons.gitBranchPlus,
+                () => named('branch'),
+              ),
+              tool(
+                'Tag',
+                LucideIcons.tag,
+                () => named('tag'),
+              ),
+              tool(
+                'Stash',
+                LucideIcons.archive,
+                repo.tree.count == 0 ? null : stash,
+              ),
+            ],
           ),
-          IconButton(
-            tooltip: 'Refresh (F5)',
-            onPressed: refresh,
-            icon: const Icon(LucideIcons.refreshCw, size: 16),
+        ),
+        tool(
+          'Changes',
+          LucideIcons.fileDiff,
+          () => pick(null),
+        ),
+        IconButton(
+          tooltip: 'Refresh (F5)',
+          onPressed: refresh,
+          icon: const Icon(LucideIcons.refreshCw, size: 16),
+        ),
+        IconButton(
+          tooltip: single
+              ? (showDetails ? 'Show graph' : 'Show details')
+              : 'Toggle details',
+          onPressed: () => setState(() => showDetails = !showDetails),
+          icon: Icon(
+            single && showDetails
+                ? LucideIcons.gitGraph
+                : LucideIcons.panelRight,
+            size: 17,
           ),
-          IconButton(
-            tooltip: single
-                ? (showDetails ? 'Show graph' : 'Show details')
-                : 'Toggle details',
-            onPressed: () => setState(() => showDetails = !showDetails),
-            icon: Icon(
-              single && showDetails
-                  ? LucideIcons.gitGraph
-                  : LucideIcons.panelRight,
-              size: 17,
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
