@@ -1,0 +1,123 @@
+import type { Change, WorkingTree } from '@git-bro/contracts'
+import { ListFilter } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { SearchField } from '../../components/ui/SearchField'
+import { SplitHandle } from '../../components/ui/SplitHandle'
+import { usePreferencesStore } from '../../state/preferences-store'
+import { ChangePane } from './ChangePane'
+
+export function ChangePanes({
+  repoRoot,
+  tree,
+  filterInputRef,
+  onView,
+  onMove,
+}: {
+  repoRoot: string
+  tree: WorkingTree
+  filterInputRef?: RefObject<HTMLInputElement | null>
+  onView: (change: Change) => void
+  onMove: (files: readonly Change[]) => void
+}) {
+  const splitContainerRef = useRef<HTMLDivElement | null>(null)
+  const [splitHeight, setSplitHeight] = useState(400)
+  const [ratio, setRatio] = useState<number>(
+    () => (usePreferencesStore.getState().getInt('stageSplit') ?? 55) / 100,
+  )
+  const [filterText, setFilterText] = useState('')
+
+  useEffect(() => {
+    const el = splitContainerRef.current
+    if (!el) return
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        setSplitHeight(entry.contentRect.height)
+      }
+    })
+    observer.observe(el)
+    setSplitHeight(el.clientHeight)
+    return () => observer.disconnect()
+  }, [])
+
+  const filter = filterText.trim().toLowerCase()
+  const unstaged = useMemo(
+    () =>
+      filter.length === 0
+        ? tree.unstaged
+        : tree.unstaged.filter((f) => f.path.toLowerCase().includes(filter)),
+    [tree.unstaged, filter],
+  )
+  const staged = useMemo(
+    () =>
+      filter.length === 0
+        ? tree.staged
+        : tree.staged.filter((f) => f.path.toLowerCase().includes(filter)),
+    [tree.staged, filter],
+  )
+
+  const usableHeight = Math.max(152, splitHeight - 1)
+  const minPane = Math.min(76, usableHeight / 2)
+  const topHeight = Math.min(usableHeight - minPane, Math.max(minPane, usableHeight * ratio))
+
+  const handleDrag = (delta: number) => {
+    if (usableHeight <= 2 * minPane) return
+    const nextTop = Math.min(usableHeight - minPane, Math.max(minPane, topHeight + delta))
+    setRatio(nextTop / usableHeight)
+  }
+
+  const handleEnd = () => {
+    usePreferencesStore.getState().save('stageSplit', Math.round(ratio * 100))
+  }
+
+  const handleReset = () => {
+    setRatio(0.55)
+    usePreferencesStore.getState().save('stageSplit', 55)
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <SearchField
+        inputRef={filterInputRef}
+        value={filterText}
+        onChange={setFilterText}
+        placeholder="Filter files by path"
+        icon={ListFilter}
+        clearLabel="Clear file filter"
+      />
+      <div className="h-px shrink-0 bg-edge" />
+
+      <div ref={splitContainerRef} className="relative flex min-h-[153px] flex-1 flex-col overflow-hidden">
+        <div style={{ height: topHeight }} className="shrink-0 overflow-hidden">
+          <ChangePane
+            repoRoot={repoRoot}
+            tree={tree}
+            staged={false}
+            files={unstaged}
+            filtered={filter.length > 0}
+            onView={onView}
+            onMove={onMove}
+          />
+        </div>
+        <div className="h-px shrink-0 bg-edge" />
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <ChangePane
+            repoRoot={repoRoot}
+            tree={tree}
+            staged={true}
+            files={staged}
+            filtered={filter.length > 0}
+            onView={onView}
+            onMove={onMove}
+          />
+        </div>
+        <SplitHandle
+          axis="vertical"
+          offset={topHeight}
+          onDrag={handleDrag}
+          onEnd={handleEnd}
+          onReset={handleReset}
+        />
+      </div>
+    </div>
+  )
+}
