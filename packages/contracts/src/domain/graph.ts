@@ -1,4 +1,4 @@
-import type { Commit } from '../schemas.js'
+import type { Commit } from '../schemas/domain.js'
 
 export interface GraphRow {
   readonly commit: Commit

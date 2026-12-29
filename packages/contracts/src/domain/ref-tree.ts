@@ -1,4 +1,4 @@
-import type { Worktree } from '../schemas.js'
+import type { Worktree } from '../schemas/domain.js'
 
 export type RefGroupId = 'worktrees' | 'refs/heads' | 'refs/remotes' | 'refs/tags' | 'stash'
 

@@ -1,4 +1,4 @@
-import type { ConflictBlock, Resolution } from '../schemas.js'
+import type { ConflictBlock, Resolution } from '../schemas/domain.js'
 
 const OPENING_RE = /^(<{3,})(?: (.*))?$/
 const LINE_RE = /[^\n]*(?:\n|$)/g
