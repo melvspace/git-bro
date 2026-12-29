@@ -128,6 +128,43 @@ void main() {
     expect(repo.commits.first.parents.single, repo.refs['refs/heads/main']);
   });
 
+  test('stages and unstages only the exact paths in a selection', () async {
+    final git = await fixture();
+
+    for (final name in ['-x', '[f]', 'f', 'white space']) {
+      await File('${git.root}/$name').writeAsString('added\n');
+    }
+
+    final repo = await Repository.open(git.root);
+    final files = repo.tree.unstaged.where((c) => c.path != 'f').toList();
+    await git.stageFiles(files);
+    final staged = await Repository.open(git.root);
+
+    expect(staged.tree.staged, hasLength(3));
+    expect(staged.tree.unstaged.single.path, 'f');
+    await git.stageFiles(staged.tree.staged);
+    expect((await Repository.open(git.root)).tree.staged, isEmpty);
+  });
+
+  test(
+    'history includes detached HEAD but excludes internal snapshots',
+    () async {
+      final git = await fixture();
+      await git.run(['switch', '--detach']);
+      await git.run(['commit', '--allow-empty', '-m', 'Internal snapshot']);
+      await git.run(['update-ref', 'refs/t3/snapshot', 'HEAD']);
+      await git.run(['switch', '--detach', 'main']);
+      await git.run(['commit', '--allow-empty', '-m', 'Detached']);
+      final page = await Repository.open(git.root, limit: 1);
+      final full = await Repository.open(git.root, limit: 2);
+
+      expect(page.commits.single.subject, 'Detached');
+      expect(page.hasMore, isTrue);
+      expect(full.commits.last.subject, 'Initial content');
+      expect(full.hasMore, isFalse);
+    },
+  );
+
   testWidgets('renders history and details in a desktop workspace', (
     tester,
   ) async {

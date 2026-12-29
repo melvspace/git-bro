@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -78,11 +79,19 @@ class Git {
     ]);
   }
 
-  Future<String> stage(Change change) => run([
-    if (change.staged) ...['reset', '-q'] else 'add',
-    '--',
-    change.path,
-  ]);
+  Future<String> stage(Change change) => stageFiles([change]);
+
+  Future<String> stageFiles(List<Change> files) {
+    if (files.isEmpty || files.any((c) => c.staged != files.first.staged)) {
+      throw const GitError('Select files from one side of the index.');
+    }
+
+    return run([
+      if (files.first.staged) ...['reset', '-q'] else 'add',
+      '--pathspec-from-file=-',
+      '--pathspec-file-nul',
+    ], input: files.map((c) => '${c.path}\x00').join());
+  }
 
   Future<String> applyLines(String diff, Set<int> selected) => run([
     'apply',
@@ -93,6 +102,46 @@ class Git {
 }
 
 typedef Change = ({String path, String status, bool staged});
+
+class WorkingTree {
+  WorkingTree.parse(String status) {
+    const conflicts = {'DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU'};
+    var start = 0;
+
+    while (start < status.length) {
+      final end = status.indexOf('\x00', start);
+
+      if (end < start + 4) {
+        throw const GitError('Incomplete git status record.');
+      }
+
+      final xy = status.substring(start, start + 2);
+      final path = status.substring(start + 3, end);
+      start = end + 1;
+      count++;
+
+      if (conflicts.contains(xy)) {
+        unstaged.add((path: path, status: 'U', staged: false));
+        hasConflicts = true;
+
+        continue;
+      }
+
+      if (xy[0] != ' ' && xy[0] != '?') {
+        staged.add((path: path, status: xy[0], staged: true));
+      }
+
+      if (xy[1] != ' ') {
+        unstaged.add((path: path, status: xy[1], staged: false));
+      }
+    }
+  }
+
+  final staged = <Change>[];
+  final unstaged = <Change>[];
+  bool hasConflicts = false;
+  int count = 0;
+}
 
 class Commit {
   Commit(List<String> fields)
@@ -113,24 +162,34 @@ class Repository extends Git {
   final commits = <Commit>[];
   final refs = <String, String>{};
   final stashes = <String, String>{};
-  final changes = <Change>[];
+  late final WorkingTree tree;
+  Iterable<Change> get changes => tree.staged.followedBy(tree.unstaged);
+  bool hasMore = false;
   String? operation;
   String? upstream;
 
-  static Future<Repository> open(String directory, {int limit = 500}) async {
+  // Transfer ownership of the parsed snapshot back to the UI isolate. Large
+  // index updates can contain tens of thousands of paths in a single status.
+  static Future<Repository> open(String directory, {int limit = 500}) =>
+      Isolate.run(() => _read(directory, limit));
+
+  static Future<Repository> _read(String directory, int limit) async {
     final path = await Git(directory).run(['rev-parse', '--show-toplevel']);
     final repo = Repository._(path.replaceFirst(RegExp(r'\r?\n$'), ''));
-    final current = await repo.run(['branch', '--show-current']);
-    repo.branch = current.trim().isEmpty ? 'Detached HEAD' : current.trim();
     final results = await Future.wait([
       repo.run(['status', '--porcelain=v1', '-uall', '-z', '--no-renames']),
       repo.run([
         'log',
-        '--all',
+        '--branches',
+        '--tags',
+        '--remotes',
+        '--ignore-missing',
         '--topo-order',
-        '--max-count=$limit',
+        '--max-count=${limit + 1}',
         '--format=%H%x00%P%x00%an%x00%as%x00%s',
         '-z',
+        'HEAD',
+        '--',
       ]),
       repo.run([
         'for-each-ref',
@@ -141,35 +200,21 @@ class Repository extends Git {
       ]),
       repo.run(['stash', 'list', '--format=%gd%x00%gs']),
       repo.run(['rev-parse', '--absolute-git-dir']),
+      repo.run(['branch', '--show-current']),
     ]);
 
-    for (final entry in results[0].split('\x00').where((e) => e.isNotEmpty)) {
-      const conflicts = {'DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU'};
-
-      if (conflicts.contains(entry.substring(0, 2))) {
-        repo.changes.add((
-          path: entry.substring(3),
-          status: 'U',
-          staged: false,
-        ));
-
-        continue;
-      }
-
-      for (final i in [0, 1]) {
-        if (entry[i] == ' ' || (i == 0 && entry[i] == '?')) continue;
-
-        repo.changes.add((
-          path: entry.substring(3),
-          status: entry[i],
-          staged: i == 0,
-        ));
-      }
-    }
+    final branch = results[5].trim();
+    repo.branch = branch.isEmpty ? 'Detached HEAD' : branch;
+    repo.tree = WorkingTree.parse(results[0]);
 
     final fields = results[1].split('\x00');
 
     for (var i = 0; i + 4 < fields.length; i += 5) {
+      if (repo.commits.length == limit) {
+        repo.hasMore = true;
+        break;
+      }
+
       repo.commits.add(Commit(fields.sublist(i, i + 5)));
     }
 
