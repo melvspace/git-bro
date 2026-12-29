@@ -94,15 +94,12 @@ describe('GIT3 UI components', () => {
       />,
     )
 
-    // Wide pane (>= 600px) shows Side by side toggle
+    // Wide pane (>= 600px) shows Side by side toggle and inline Stage hunk directly inside @pierre/diffs
     expect(screen.getByText('Side by side')).toBeTruthy()
     expect(screen.getByText('Stage file')).toBeTruthy()
 
-    // Switch to hunk picker mode and select entire hunk
-    fireEvent.click(screen.getByText('Select hunks'))
-    fireEvent.click(screen.getByText('Select hunk'))
-    expect(screen.getByText('Stage 3 lines')).toBeTruthy()
-    fireEvent.click(screen.getByText('Stage 3 lines'))
+    // Inline hunk action button rendered inside @pierre/diffs stages the hunk directly
+    fireEvent.click(screen.getByText('Stage hunk'))
     expect(onApply).toHaveBeenCalledWith([6, 7, 8])
 
     fireEvent.click(screen.getByText('Graph'))

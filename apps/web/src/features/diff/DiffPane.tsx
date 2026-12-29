@@ -1,11 +1,10 @@
-import { Patch, type Change, type Hunk } from '@git3/contracts'
+import { Patch, type Change } from '@git3/contracts'
 import type { SelectedLineRange } from '@pierre/diffs'
-import { ArrowLeft, CheckSquare, Columns2, Copy, Rows2, WrapText, X } from 'lucide-react'
+import { ArrowLeft, Columns2, Copy, Rows2, WrapText, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePreferencesStore } from '../../state/preferences-store'
 import { notify } from '../../state/toast-store'
 import { copyText } from '../../utils/paths'
-import { DiffHunkHeader, DiffLine } from './DiffLineRow'
 import { mapRangeToPatchIndices } from './patch-selection'
 import { PierreDiffView } from './PierreDiffView'
 
@@ -27,7 +26,6 @@ export function DiffPane({
 
   const [selected, setSelected] = useState<Set<number>>(() => new Set())
   const [selectedRange, setSelectedRange] = useState<SelectedLineRange | null>(null)
-  const [pickMode, setPickMode] = useState(false)
   const [split, setSplit] = useState<boolean>(
     () => usePreferencesStore.getState().getInt('splitDiff') === 1,
   )
@@ -39,7 +37,6 @@ export function DiffPane({
   useEffect(() => {
     setSelected(new Set())
     setSelectedRange(null)
-    setPickMode(false)
   }, [path, diff])
 
   useEffect(() => {
@@ -77,29 +74,6 @@ export function DiffPane({
     },
     [patch],
   )
-
-  const toggleLine = (idx: number) => {
-    setSelectedRange(null)
-    setSelected((prev) => {
-      const next = new Set(prev)
-      if (next.has(idx)) next.delete(idx)
-      else next.add(idx)
-      return next
-    })
-  }
-
-  const toggleHunk = (hunk: Hunk) => {
-    setSelectedRange(null)
-    setSelected((prev) => {
-      const next = new Set(prev)
-      const allSelected = hunk.changes.every((idx) => next.has(idx))
-      for (const idx of hunk.changes) {
-        if (allSelected) next.delete(idx)
-        else next.add(idx)
-      }
-      return next
-    })
-  }
 
   const toggleLayout = () => {
     setSplit((prev) => {
@@ -157,21 +131,6 @@ export function DiffPane({
           </span>
         )}
 
-        {selectable && (
-          <button
-            type="button"
-            title={pickMode ? 'Return to syntax-highlighted diff' : 'Select individual hunks or lines'}
-            onClick={() => setPickMode((v) => !v)}
-            className={[
-              'inline-flex h-7 items-center gap-1.5 rounded px-2 text-[12px] font-medium cursor-pointer',
-              pickMode ? 'bg-raised text-accent' : 'text-ink hover:bg-hover',
-            ].join(' ')}
-          >
-            <CheckSquare size={14} />
-            <span>Select hunks</span>
-          </button>
-        )}
-
         <button
           type="button"
           title={wrap ? 'Disable line wrap' : 'Wrap long lines'}
@@ -219,7 +178,7 @@ export function DiffPane({
           <div className="flex h-full items-center justify-center text-[13px] text-muted">
             No textual changes
           </div>
-        ) : !pickMode && !patch.truncated ? (
+        ) : (
           <PierreDiffView
             diff={diff}
             patch={patch}
@@ -229,76 +188,8 @@ export function DiffPane({
             staged={change?.staged ?? false}
             selectedRange={selectedRange}
             onSelectRange={handleSelectRange}
-            onQuickStageLine={(idx) => onApply([idx])}
+            onStageIndices={onApply}
           />
-        ) : sideBySide ? (
-          patch.split.map((row, i) => {
-            const primaryIdx = row.left ?? row.right!
-            const hunk = patch.hunks.get(primaryIdx)
-            if (hunk) {
-              return (
-                <DiffHunkHeader
-                  key={`h-${primaryIdx}`}
-                  headerLine={patch.lines[hunk.header]!}
-                  hunk={hunk}
-                  selectable={selectable}
-                  allChecked={hunk.changes.every((idx) => selected.has(idx))}
-                  onToggleHunk={toggleHunk}
-                />
-              )
-            }
-            return (
-              <div key={`s-${i}`} className="grid grid-cols-[1fr_1px_1fr]">
-                <DiffLine
-                  patch={patch}
-                  index={row.left}
-                  selectable={selectable}
-                  checked={row.left !== null && selected.has(row.left)}
-                  side="left"
-                  wrap={wrap}
-                  onToggle={toggleLine}
-                />
-                <div className="bg-edge" />
-                <DiffLine
-                  patch={patch}
-                  index={row.right}
-                  selectable={selectable}
-                  checked={row.right !== null && selected.has(row.right)}
-                  side="right"
-                  wrap={wrap}
-                  onToggle={toggleLine}
-                />
-              </div>
-            )
-          })
-        ) : (
-          Array.from({ length: patch.lines.length - patch.startIndex }, (_, i) => {
-            const idx = i + patch.startIndex
-            const hunk = patch.hunks.get(idx)
-            if (hunk) {
-              return (
-                <DiffHunkHeader
-                  key={`h-${idx}`}
-                  headerLine={patch.lines[hunk.header]!}
-                  hunk={hunk}
-                  selectable={selectable}
-                  allChecked={hunk.changes.every((c) => selected.has(c))}
-                  onToggleHunk={toggleHunk}
-                />
-              )
-            }
-            return (
-              <DiffLine
-                key={`u-${idx}`}
-                patch={patch}
-                index={idx}
-                selectable={selectable}
-                checked={selected.has(idx)}
-                wrap={wrap}
-                onToggle={toggleLine}
-              />
-            )
-          })
         )}
       </div>
 
@@ -306,8 +197,8 @@ export function DiffPane({
         <>
           <div className="h-px shrink-0 bg-edge" />
           <div className="flex shrink-0 items-center justify-between bg-panel px-3 py-2">
-            <div>
-              {selected.size > 0 && (
+            <div className="flex items-center gap-2">
+              {selected.size > 0 ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -316,9 +207,13 @@ export function DiffPane({
                   }}
                   className="h-8 rounded-md px-3 text-[13px] font-medium text-ink hover:bg-hover cursor-pointer"
                 >
-                  Clear
+                  Clear selection
                 </button>
-              )}
+              ) : selectable ? (
+                <span className="text-[12px] text-muted">
+                  Click or drag line numbers to select lines, or stage a hunk inline
+                </span>
+              ) : null}
             </div>
             <button
               type="button"
