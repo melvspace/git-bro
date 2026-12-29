@@ -317,7 +317,11 @@ class CommitGraph extends StatelessWidget {
                     semanticsLabel: row.commit.author,
                     maxLines: 1,
                     style: TextStyle(
-                      color: painter.pinned ? muted : Colors.white,
+                      color: Color.lerp(
+                        Colors.white,
+                        muted,
+                        painter.pinProgress,
+                      ),
                       fontSize: 10,
                       height: 1,
                       fontWeight: FontWeight.w700,
@@ -357,18 +361,20 @@ class GraphPainter extends CustomPainter {
   }
 
   bool get showInitials => !row.merge && radius >= 8;
-  bool get pinned => !geometry.isVisible(row.lane, offset);
 
-  // Offscreen commits keep a marker at the edge, separate from visible tracks.
+  late final double _laneX = geometry.center(row.lane) - offset;
+
+  // Follow the lane through the track fade until it meets the pin position.
   double get marker {
-    final x = geometry.center(row.lane) - offset;
-
-    if (!pinned) return x;
-
     final inset = geometry.gutter / 2;
 
-    return x < geometry.left(offset) ? inset : geometry.width - inset;
+    return _laneX.clamp(inset, geometry.width - inset);
   }
+
+  // Dim only as the lane travels past its pinned marker.
+  late final double pinProgress = _opacity(
+    ((_laneX - marker).abs() / GraphGeometry.margin).clamp(0.0, 1.0),
+  );
 
   Color laneColor(int index) => chartColors[index % chartColors.length];
 
@@ -389,13 +395,11 @@ class GraphPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final middle = size.height / 2;
     final center = Offset(marker, middle);
-    final color = pinned
-        ? Color.lerp(
-            base,
-            laneColor(row.lane),
-            0.6,
-          )!
-        : laneColor(row.lane);
+    final color = Color.lerp(
+      laneColor(row.lane),
+      base,
+      0.4 * pinProgress,
+    )!;
     final pen = Paint()..color = color.withValues(alpha: 0.073);
     canvas.drawRect(
       Rect.fromLTRB(

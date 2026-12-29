@@ -208,6 +208,63 @@ void main() {
     }
   });
 
+  final branch = layout(
+    [commit('branch-4')],
+    initial: List.generate(12, (i) => 'branch-$i'),
+  ).single;
+
+  test('resizing keeps a marker on its lane until the edge reaches it', () {
+    for (final ratio in [1.0, 1.25, 1.8, 2.5]) {
+      for (var width = 180.0; width >= 110; width -= 0.5) {
+        final geometry = GraphGeometry.fit(
+          12,
+          500,
+          preferredWidth: width,
+          pixelRatio: ratio,
+        );
+        final painter = GraphPainter(
+          row: branch,
+          geometry: geometry,
+          head: true,
+        );
+        final lane = geometry.center(branch.lane);
+        final edge = width - geometry.gutter / 2;
+
+        expect(painter.marker, lane <= edge ? lane : edge);
+      }
+    }
+  });
+
+  test('panning pins and gradually dims markers on either side', () {
+    final geometry = GraphGeometry.fit(
+      12,
+      500,
+      preferredWidth: 112,
+    );
+    final inset = geometry.gutter / 2;
+    final lane = geometry.center(branch.lane);
+
+    for (final (edge, direction) in [
+      (inset, -1),
+      (geometry.width - inset, 1),
+    ]) {
+      GraphPainter at(double pastEdge) => GraphPainter(
+        row: branch,
+        geometry: geometry,
+        offset: lane - edge - direction * pastEdge,
+        head: false,
+      );
+
+      expect(at(-8).marker, edge - direction * 8);
+      expect(at(0).marker, edge);
+      expect(at(0).pinProgress, 0);
+      expect(at(10).marker, edge);
+      expect(at(10).pinProgress, closeTo(0.5, 0.01));
+      expect(at(30).marker, edge);
+      expect(at(30).pinProgress, 1);
+    }
+  });
+
   testWidgets('avatars follow their lane even in a dense graph', (
     tester,
   ) async {
