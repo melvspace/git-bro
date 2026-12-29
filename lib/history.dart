@@ -3,12 +3,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:headless/ui_kit.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'repository.dart';
 import 'revision_drag.dart';
 import 'revisions.dart';
-import 'style.dart';
 
 const colors = [accent, blue, green, Color(0xffed86ac), Color(0xffd0db73)];
 

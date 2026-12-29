@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:headless/ui_kit.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path/path.dart' as p;
-
-import 'style.dart';
 
 class FileFilter extends StatefulWidget {
   const FileFilter({super.key, required this.onChanged, this.focus});

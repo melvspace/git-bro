@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:headless/ui_kit.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'conflict.dart';
-import 'style.dart';
 
 class ConflictView extends StatefulWidget {
   const ConflictView({super.key, required this.path, required this.document});

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:headless/ui_kit.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'revisions.dart';
-import 'style.dart';
 
 class PushDialog extends StatefulWidget {
   const PushDialog({super.key, required this.source, this.remote});

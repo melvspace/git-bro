@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:git_bro/changes.dart';
 import 'package:git_bro/repository.dart';
-import 'package:git_bro/style.dart';
+import 'package:headless/ui_kit.dart';
 
 Widget panes(String status, ValueChanged<List<Change>> move) => MaterialApp(
   home: Scaffold(

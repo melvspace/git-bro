@@ -2,10 +2,9 @@ import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
+import 'package:headless/ui_kit.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path/path.dart' as p;
-
-import 'style.dart';
 
 Future<Set<String>> droppedDirectories(Iterable<String> paths) async {
   final directories = <String>{};

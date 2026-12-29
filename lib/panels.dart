@@ -2,9 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:headless/ui_kit.dart';
 
 import 'preferences.dart';
-import 'style.dart';
 
 class WorkspacePanels extends ConsumerStatefulWidget {
   const WorkspacePanels({

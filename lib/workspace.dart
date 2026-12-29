@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:headless/ui_kit.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'changes.dart';
@@ -18,7 +19,6 @@ import 'refs.dart';
 import 'repository.dart';
 import 'revision_drag.dart';
 import 'revisions.dart';
-import 'style.dart';
 
 class Workspace extends ConsumerStatefulWidget {
   const Workspace({super.key, required this.path, required this.active});

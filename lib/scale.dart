@@ -1,12 +1,8 @@
-import 'dart:io';
-
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:headless/ui_kit.dart';
 
 import 'preferences.dart';
-import 'style.dart';
 
 final scaleProvider = NotifierProvider<ScaleController, int>(
   ScaleController.new,
@@ -35,100 +31,20 @@ class ScaleController extends Notifier<int> {
   void step(int direction) => set(state + 10 * direction);
 }
 
-class ScaledDesktop extends ConsumerStatefulWidget {
+class ScaledDesktop extends ConsumerWidget {
   const ScaledDesktop({super.key, required this.child});
 
   final Widget child;
 
   @override
-  ConsumerState<ScaledDesktop> createState() => _ScaledDesktopState();
-}
-
-class _ScaledDesktopState extends ConsumerState<ScaledDesktop> {
-  bool get modified {
-    final keys = HardwareKeyboard.instance;
-
-    return !keys.isAltPressed &&
-        (keys.isControlPressed || (Platform.isMacOS && keys.isMetaPressed));
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    FocusManager.instance.addEarlyKeyEventHandler(onKey);
-  }
-
-  @override
-  void dispose() {
-    FocusManager.instance.removeEarlyKeyEventHandler(onKey);
-    super.dispose();
-  }
-
-  KeyEventResult onKey(KeyEvent event) {
-    if (!modified || event is KeyUpEvent) return KeyEventResult.ignored;
-
+  Widget build(BuildContext context, WidgetRef ref) {
     final scale = ref.read(scaleProvider.notifier);
 
-    switch (event.logicalKey) {
-      case LogicalKeyboardKey.equal:
-      case LogicalKeyboardKey.add:
-      case LogicalKeyboardKey.numpadAdd:
-        scale.step(1);
-      case LogicalKeyboardKey.minus:
-      case LogicalKeyboardKey.numpadSubtract:
-        scale.step(-1);
-      case LogicalKeyboardKey.digit0:
-      case LogicalKeyboardKey.numpad0:
-        scale.set(100);
-      default:
-        return KeyEventResult.ignored;
-    }
-
-    return KeyEventResult.handled;
-  }
-
-  void onWheel(PointerSignalEvent event) {
-    if (!modified ||
-        event is! PointerScrollEvent ||
-        event.scrollDelta.dy == 0) {
-      return;
-    }
-
-    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
-      ref.read(scaleProvider.notifier).step(event.scrollDelta.dy < 0 ? 1 : -1);
-      event.respond(allowPlatformDefault: false);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final factor = ref.watch(scaleProvider) / 100;
-    final media = MediaQuery.of(context);
-    final size = media.size / factor;
-
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        FittedBox(
-          fit: BoxFit.fill,
-          child: SizedBox.fromSize(
-            size: size,
-            child: MediaQuery(
-              data: media.copyWith(
-                size: size,
-                devicePixelRatio: media.devicePixelRatio * factor,
-              ),
-              child: widget.child,
-            ),
-          ),
-        ),
-        // Register Ctrl+wheel before scrollables, while passing through
-        // ordinary pointer events and wheel scrolling.
-        Listener(
-          behavior: HitTestBehavior.translucent,
-          onPointerSignal: onWheel,
-        ),
-      ],
+    return ScaleViewport(
+      factor: ref.watch(scaleProvider) / 100,
+      onStep: scale.step,
+      onReset: () => scale.set(100),
+      child: child,
     );
   }
 }

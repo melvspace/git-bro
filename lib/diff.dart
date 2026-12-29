@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:headless/ui_kit.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'patch.dart';
 import 'preferences.dart';
 import 'repository.dart';
-import 'style.dart';
 
 class DiffView extends ConsumerStatefulWidget {
   const DiffView({

@@ -7,8 +7,8 @@ import 'package:git_bro/preferences.dart';
 import 'package:git_bro/refs.dart';
 import 'package:git_bro/repository.dart';
 import 'package:git_bro/scale.dart';
-import 'package:git_bro/style.dart';
 import 'package:git_bro/workspace.dart';
+import 'package:headless/ui_kit.dart';
 
 import 'revisions_test.dart' show diverged;
 

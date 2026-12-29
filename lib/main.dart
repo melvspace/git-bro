@@ -5,13 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:headless/ui_kit.dart';
 import 'package:path/path.dart' as p;
 
 import 'preferences.dart';
 import 'repository.dart';
 import 'repository_drop.dart';
 import 'scale.dart';
-import 'style.dart';
 import 'tabs.dart';
 import 'workspace.dart';
 
@@ -61,34 +61,7 @@ class _GitBroState extends State<GitBro> {
     builder: (_, child) => ScaledDesktop(child: child!),
     debugShowCheckedModeBanner: false,
     routerConfig: router,
-    theme: ThemeData(
-      brightness: Brightness.dark,
-      scaffoldBackgroundColor: base,
-      colorScheme: const ColorScheme.dark(
-        primary: accent,
-        onPrimary: base,
-        surface: panel,
-        onSurface: ink,
-        surfaceContainerHigh: raised,
-        outlineVariant: edge,
-      ),
-      dividerColor: edge,
-      dividerTheme: const DividerThemeData(color: edge),
-      visualDensity: VisualDensity.compact,
-      textTheme: const TextTheme(bodyMedium: TextStyle(fontSize: 13)),
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          foregroundColor: ink,
-          textStyle: const TextStyle(fontSize: 13),
-        ),
-      ),
-      inputDecorationTheme: const InputDecorationTheme(
-        filled: true,
-        fillColor: base,
-        isDense: true,
-        border: OutlineInputBorder(),
-      ),
-    ),
+    theme: graphiteTheme(),
   );
 }
 

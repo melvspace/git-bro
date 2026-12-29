@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:headless/ui_kit.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'preferences.dart';
 import 'repository.dart';
 import 'revision_drag.dart';
 import 'revisions.dart';
-import 'style.dart';
 
 enum RefGroup {
   local('refs/heads', 'Local branches', LucideIcons.gitBranch),
@@ -326,7 +326,7 @@ class _ReferencePanelState extends ConsumerState<ReferencePanel> {
     if (folder) {
       final tile = open
           ? row
-          : ExpandOnHover(
+          : ExpandOnHover<Revision>(
               key: ValueKey(node.path),
               onExpand: activate,
               child: row,

@@ -1,10 +1,8 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
+import 'package:headless/ui_kit.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'revisions.dart';
-import 'style.dart';
 
 typedef RevisionDrop = void Function(Revision source, Revision target);
 
@@ -52,38 +50,6 @@ class RevisionHandle extends StatelessWidget {
         ),
       );
     },
-  );
-}
-
-class ExpandOnHover extends StatefulWidget {
-  const ExpandOnHover({super.key, required this.onExpand, required this.child});
-
-  final VoidCallback onExpand;
-  final Widget child;
-
-  @override
-  State<ExpandOnHover> createState() => _ExpandOnHoverState();
-}
-
-class _ExpandOnHoverState extends State<ExpandOnHover> {
-  Timer? timer;
-
-  @override
-  void dispose() {
-    timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => DragTarget<Revision>(
-    onWillAcceptWithDetails: (_) {
-      timer?.cancel();
-      timer = Timer(const Duration(milliseconds: 450), widget.onExpand);
-
-      return false;
-    },
-    onLeave: (_) => timer?.cancel(),
-    builder: (_, _, _) => widget.child,
   );
 }
 

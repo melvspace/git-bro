@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:headless/ui_kit.dart';
 import 'package:path/path.dart' as p;
 
 import 'files.dart';
 import 'repository.dart';
-import 'style.dart';
 
 typedef FileDrag = ({WorkingTree tree, List<Change> files});
 
