@@ -258,11 +258,13 @@ class LogRequest {
   const LogRequest(
     this.root, {
     this.offset = 0,
-    this.limit = 500,
+    this.limit = pageSize,
     this.query = '',
     this.revision,
     this.matchingRefs = const {},
   });
+
+  static const pageSize = 500;
 
   final String root, query;
   final int offset, limit;
@@ -375,8 +377,10 @@ class Repository extends Git {
 
   // Transfer ownership of the parsed snapshot back to the UI isolate. Large
   // index updates can contain tens of thousands of paths in a single status.
-  static Future<Repository> open(String directory, {int limit = 500}) =>
-      Isolate.run(() => _read(directory, limit));
+  static Future<Repository> open(
+    String directory, {
+    int limit = LogRequest.pageSize,
+  }) => Isolate.run(() => _read(directory, limit));
 
   static Future<Repository> _read(String directory, int limit) async {
     final path = await Git(directory).run(['rev-parse', '--show-toplevel']);

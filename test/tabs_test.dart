@@ -42,6 +42,56 @@ void main() {
   });
 
   testWidgets(
+    'restored worktree tabs show branch names without loading each index',
+    (tester) async {
+      final repo = (await tester.runAsync(() async {
+        final git = await fixture();
+        final trees = await Directory.systemTemp.createTemp('trees ');
+        addTearDown(() => trees.delete(recursive: true));
+        await git.run([
+          'worktree',
+          'add',
+          '-b',
+          'feature/docs',
+          p.join(trees.path, 'opaque-folder'),
+        ]);
+
+        return Repository.open(git.root);
+      }))!;
+      final linked = repo.worktrees.last;
+      final prefs = Preferences.memory({
+        'session': [repo.root, repo.root, linked.path],
+      });
+      final reads = <String>[];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            preferencesProvider.overrideWithValue(prefs),
+            for (final path in [repo.root, linked.path])
+              repositoryProvider((path, LogRequest.pageSize))
+                  .overrideWith((_) async {
+                    reads.add(path);
+
+                    return repo;
+                  }),
+          ],
+          child: const GitBro(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final tabs = find.byType(RepositoryTabs);
+      expect(
+        find.descendant(of: tabs, matching: find.text('feature/docs')),
+        findsOneWidget,
+      );
+      expect(find.text('opaque-folder'), findsNothing);
+      expect(reads, [repo.root]);
+    },
+  );
+
+  testWidgets(
     'shortcuts reach the active tab on launch, after Escape and after switching',
     (tester) async {
       final repo = await tester.runAsync(() async {

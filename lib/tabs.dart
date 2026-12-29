@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -97,7 +98,8 @@ class _RepositoryTabsState extends State<RepositoryTabs> {
   void didUpdateWidget(RepositoryTabs oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    if (oldWidget.active != widget.active || oldWidget.paths != widget.paths) {
+    if (oldWidget.active != widget.active ||
+        !listEquals(oldWidget.paths, widget.paths)) {
       revealActive();
     }
   }

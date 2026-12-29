@@ -53,7 +53,7 @@ class WorkspaceState extends ConsumerState<Workspace> {
   bool showDetails = true;
 
   late final git = Git(widget.path);
-  (String, int) get key => (widget.path, 500);
+  (String, int) get key => (widget.path, LogRequest.pageSize);
 
   @override
   void initState() {
