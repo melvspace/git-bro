@@ -27,7 +27,7 @@ jobs:
           - target: linux
             runner: ubuntu-24.04
           - target: macos
-            runner: macos-15
+            runner: macos-15-intel
           - target: windows
             runner: windows-2025
 
@@ -98,7 +98,13 @@ jobs:
         run: |
           app="build/macos/Build/Products/Release/Git Bro.app"
           test -x "$app/Contents/MacOS/Git Bro"
-          lipo -archs "$app/Contents/MacOS/Git Bro"
+          lipo "$app/Contents/MacOS/Git Bro" -verify_arch x86_64 arm64
+
+          for framework in "$app"/Contents/Frameworks/*.framework; do
+            name=$(basename "$framework" .framework)
+            lipo "$framework/$name" -verify_arch x86_64 arm64
+          done
+
           codesign --verify --deep --strict "$app"
 
           mkdir dist
