@@ -59,19 +59,31 @@ class Git {
 
     if (input != null) process.stdin.add(utf8.encode(input));
 
-    await process.stdin.close();
-    final code = await process.exitCode;
-    final message = (await errors).trim();
-    final result = await output;
+    final (code, result, stderr, _) = await (
+      process.exitCode,
+      output,
+      errors,
+      process.stdin.close(),
+    ).wait;
 
     if (!allowed.contains(code)) {
-      throw GitError(message.isEmpty ? result.trim() : message);
+      final message = stderr.trim();
+
+      throw GitError(
+        message.isEmpty ? result?.trim() ?? 'Git failed' : message,
+      );
+    }
+
+    if (result == null) {
+      throw const GitError(
+        'This diff exceeds the 4 MiB preview limit. Review it in your editor.',
+      );
     }
 
     return result;
   }
 
-  Future<String> _preview(Stream<List<int>> chunks) async {
+  Future<String?> _preview(Stream<List<int>> chunks) async {
     const limit = 4 * 1024 * 1024;
     final result = BytesBuilder(copy: false);
     var size = 0;
@@ -82,13 +94,9 @@ class Git {
       if (size <= limit) result.add(chunk);
     }
 
-    if (size > limit) {
-      throw const GitError(
-        'This diff exceeds the 4 MiB preview limit. Review it in your editor.',
-      );
-    }
-
-    return utf8.decode(result.takeBytes(), allowMalformed: true);
+    return size > limit
+        ? null
+        : utf8.decode(result.takeBytes(), allowMalformed: true);
   }
 
   Future<String> diff(Change change) async {
