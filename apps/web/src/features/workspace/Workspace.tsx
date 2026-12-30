@@ -127,6 +127,10 @@ export function Workspace({
     return () => window.removeEventListener('focus', onFocus)
   }, [active, refresh])
 
+  useEffect(() => {
+    setAmend(false)
+  }, [repo?.currentRef, repo?.head])
+
   const viewer = useCenterViewer({ repoPath: path, perform })
 
   const clearSelection = useCallback(() => {
@@ -448,7 +452,7 @@ export function Workspace({
                     ...(isAmend ? ['--amend'] : []),
                     ...(text.length === 0 ? ['--no-edit'] : ['-m', text]),
                   ],
-                  { confirm: isAmend ? 'Replace the last commit?' : undefined, reset: true },
+                  { reset: true },
                 )
               }
               onContinueOperation={() => {
@@ -456,9 +460,7 @@ export function Workspace({
               }}
               onAbortOperation={() => {
                 if (repo.operation) {
-                  void branchActions.execute([repo.operation, '--abort'], {
-                    confirm: `Abort ${repo.operation} and discard conflict resolutions?`,
-                  })
+                  void branchActions.execute([repo.operation, '--abort'])
                 }
               }}
             />

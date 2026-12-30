@@ -38,7 +38,7 @@ import {
 } from '../revisions/revision-visuals'
 
 export interface GitMenuCallbacks {
-  readonly execute: (args: readonly string[], options?: { confirm?: string }) => Promise<void>
+  readonly execute: (args: readonly string[]) => Promise<void>
   readonly runAction: (action: RevisionAction) => Promise<void>
   readonly named: (kind: 'branch' | 'tag', id?: string) => Promise<void>
   readonly openPush: (source: Revision, remote?: string) => void

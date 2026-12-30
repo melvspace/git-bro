@@ -44,15 +44,7 @@ export function useBranchActions({
   const [trackingBranches, setTrackingBranches] = useState<string[] | null>(null)
 
   const execute = useCallback(
-    async (args: readonly string[], options?: { confirm?: string; reset?: boolean }) => {
-      if (options?.confirm) {
-        const answer = await promptUser({
-          title: options.confirm,
-          description: `git ${args.join(' ')}`,
-        })
-        if (answer === null) return
-      }
-
+    async (args: readonly string[], options?: { reset?: boolean }) => {
       await perform(async () => {
         const output = await api.executeGit(repoPath, args)
         if (options?.reset) onResetCommitForm()
@@ -130,11 +122,10 @@ export function useBranchActions({
           return
         }
         onClearSelection()
-        onResetCommitForm()
         notify(`Switched to ${localRef.replace(/^refs\/heads\//, '')}`)
       })
     },
-    [repoPath, perform, navigateWorktree, onClearSelection, onResetCommitForm],
+    [repoPath, perform, navigateWorktree, onClearSelection],
   )
 
   const activateBranch = useCallback(
