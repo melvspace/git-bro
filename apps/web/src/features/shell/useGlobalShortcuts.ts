@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useMenuStore } from '../../state/menu-store'
 import { usePreferencesStore } from '../../state/preferences-store'
 
 export interface WorkspaceShortcutHandlers {
@@ -29,8 +30,18 @@ export function useGlobalShortcuts({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || useMenuStore.getState().menu) return
+
       const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
       const key = e.key.toLowerCase()
+
+      if (document.querySelector('[role="dialog"]')) {
+        if (e.key === 'F5' || (mod && ['o', 't', 'w', 'f', 'p'].includes(key))) {
+          e.preventDefault()
+        }
+
+        return
+      }
 
       if (e.key === 'F5' && hasActiveTab) {
         e.preventDefault()

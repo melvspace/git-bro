@@ -175,8 +175,8 @@ export function openReferenceMenu(
       icon: Trash2,
       destructive: true,
       dividerBefore: true,
-      onSelect: () =>
-        void callbacks.execute(['branch', '-d', '--', name], { confirm: `Delete ${name}?` }),
+      confirmLabel: 'Delete branch',
+      onSelect: () => void callbacks.execute(['branch', '-d', '--', name]),
     })
   }
 
@@ -186,8 +186,8 @@ export function openReferenceMenu(
       icon: Trash2,
       destructive: true,
       dividerBefore: true,
-      onSelect: () =>
-        void callbacks.execute(['tag', '-d', '--', name], { confirm: `Delete tag ${name}?` }),
+      confirmLabel: 'Delete tag',
+      onSelect: () => void callbacks.execute(['tag', '-d', '--', name]),
     })
   }
 
@@ -252,24 +252,25 @@ export function openStashMenu(
         onSelect: () => void callbacks.viewStash(stash),
       },
       {
-        label: 'Apply stash…',
+        label: 'Apply stash',
+        help: 'Apply these changes and keep the stash',
         icon: ArchiveRestore,
-        onSelect: () =>
-          void callbacks.execute(['stash', 'apply', stash], { confirm: `Apply ${stash}?` }),
+        onSelect: () => void callbacks.execute(['stash', 'apply', stash]),
       },
       {
         label: 'Pop stash…',
+        help: 'Apply these changes and remove the stash on success',
+        confirmLabel: 'Pop stash',
         icon: Undo2,
-        onSelect: () =>
-          void callbacks.execute(['stash', 'pop', stash], { confirm: `Pop ${stash}?` }),
+        onSelect: () => void callbacks.execute(['stash', 'pop', stash]),
       },
       {
         label: 'Drop stash…',
         icon: Trash2,
         destructive: true,
         dividerBefore: true,
-        onSelect: () =>
-          void callbacks.execute(['stash', 'drop', stash], { confirm: `Drop ${stash}?` }),
+        confirmLabel: 'Drop stash',
+        onSelect: () => void callbacks.execute(['stash', 'drop', stash]),
       },
     ],
   })

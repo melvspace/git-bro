@@ -1,77 +1,108 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useMenuStore } from '../../state/menu-store'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useMenuStore, type MenuActionItem } from '../../state/menu-store'
 import { THEME_COLORS } from '../../utils/colors'
+
+const MARGIN = 8
+
+function menuPosition(origin: number, extent: number, viewport: number) {
+  return Math.max(MARGIN, Math.min(origin, viewport - extent - MARGIN))
+}
 
 export function ContextMenuHost() {
   const menu = useMenuStore((s) => s.menu)
   const close = useMenuStore((s) => s.close)
-  const panelRef = useRef<HTMLDivElement | null>(null)
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
-  const [activeIndex, setActiveIndex] = useState(-1)
-
-  useEffect(() => {
-    setActiveIndex(-1)
-    setPos(menu ? { x: menu.x, y: menu.y } : null)
-  }, [menu])
+  const panelRef = useRef<HTMLDivElement>(null)
+  const [pending, setPending] = useState<MenuActionItem | null>(null)
 
   useLayoutEffect(() => {
-    if (!menu || !panelRef.current) return
-    const rect = panelRef.current.getBoundingClientRect()
-    const pad = 8
-    const clampedX = Math.max(pad, Math.min(menu.x, window.innerWidth - rect.width - pad))
-    const clampedY = Math.max(pad, Math.min(menu.y, window.innerHeight - rect.height - pad))
-    setPos({ x: clampedX, y: clampedY })
-  }, [menu])
+    const panel = panelRef.current
 
-  useEffect(() => {
-    if (!menu) return
+    if (!menu || !panel) return
 
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        close()
-        return
-      }
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault()
-        const delta = e.key === 'ArrowDown' ? 1 : -1
-        const enabledIndices = menu.actions
-          .map((a, i) => (a.enabled !== false ? i : -1))
-          .filter((i) => i >= 0)
-        if (enabledIndices.length === 0) return
-        const currentPos = enabledIndices.indexOf(activeIndex)
-        const nextPos =
-          currentPos < 0
-            ? delta > 0
-              ? 0
-              : enabledIndices.length - 1
-            : (currentPos + delta + enabledIndices.length) % enabledIndices.length
-        setActiveIndex(enabledIndices[nextPos]!)
-        return
-      }
-      if (e.key === 'Enter' && activeIndex >= 0) {
-        e.preventDefault()
-        const action = menu.actions[activeIndex]
-        if (action && action.enabled !== false) {
-          close()
-          action.onSelect()
-        }
-      }
+    setPending(null)
+    const trigger = document.activeElement
+
+    const position = () => {
+      const { width, height } = panel.getBoundingClientRect()
+      const left = menuPosition(
+        menu.x,
+        width,
+        window.innerWidth,
+      )
+      const top = menuPosition(
+        menu.y,
+        height,
+        window.innerHeight,
+      )
+
+      panel.style.left = `${left}px`
+      panel.style.top = `${top}px`
     }
 
-    const onBlur = () => close()
-    window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('blur', onBlur)
+    panel.scrollTop = 0
+    position()
+    panel.focus({ preventScroll: true })
+    window.addEventListener('resize', position)
+    window.addEventListener('blur', close)
+
     return () => {
-      window.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('blur', onBlur)
+      window.removeEventListener('resize', position)
+      window.removeEventListener('blur', close)
+
+      if (trigger instanceof HTMLElement && trigger.isConnected) {
+        trigger.focus({ preventScroll: true })
+      }
     }
-  }, [menu, activeIndex, close])
+  }, [menu, close])
 
   if (!menu) return null
 
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    event.stopPropagation()
+
+    if (event.key === 'Escape' || event.key === 'Tab') {
+      event.preventDefault()
+      close()
+
+      return
+    }
+
+    const items = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>(
+        '[role="menuitem"]:enabled',
+      ),
+    )
+
+    if (!items.length) return
+
+    const index = items.findIndex((item) => item === document.activeElement)
+    let next: number
+
+    switch (event.key) {
+      case 'Home':
+        next = 0
+        break
+      case 'End':
+        next = items.length - 1
+        break
+      case 'ArrowDown':
+        next = (index + 1) % items.length
+        break
+      case 'ArrowUp':
+        next = index <= 0 ? items.length - 1 : index - 1
+        break
+      default:
+        return
+    }
+
+    event.preventDefault()
+    items[next]?.focus()
+  }
+
   return (
     <div
+      role="region"
+      aria-label="Context actions"
       className="fixed inset-0 z-50"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) close()
@@ -84,17 +115,17 @@ export function ContextMenuHost() {
       <div
         ref={panelRef}
         role="menu"
-        style={{
-          left: pos?.x ?? menu.x,
-          top: pos?.y ?? menu.y,
-          width: menu.width,
-        }}
-        className="fixed max-h-[80vh] overflow-y-auto rounded-lg border border-border bg-raised p-1.5 shadow-2xl"
+        aria-label={menu.headers?.[0]?.title ?? 'Actions'}
+        tabIndex={-1}
+        onKeyDown={handleKeyDown}
+        style={{ width: menu.width }}
+        className="fixed max-h-[calc(100vh-16px)] max-w-[calc(100vw-16px)] overflow-y-auto rounded-lg border border-border bg-raised p-1 shadow-2xl"
       >
         {menu.headers && menu.headers.length > 0 && (
-          <div className="mb-1 border-b border-edge pb-1.5 pt-0.5">
+          <div className="mb-1 border-b border-border py-1.5">
             {menu.headers.map((header, idx) => {
               const Icon = header.icon
+
               return (
                 <div
                   key={`${header.title}-${idx}`}
@@ -111,7 +142,7 @@ export function ContextMenuHost() {
                     className="shrink-0"
                     style={{ color: header.color ?? THEME_COLORS.muted }}
                   />
-                  <span className="truncate text-[12px] font-semibold text-ink">
+                  <span className="min-w-0 truncate text-[12px] font-semibold">
                     {header.title}
                   </span>
                 </div>
@@ -121,38 +152,79 @@ export function ContextMenuHost() {
         )}
 
         {menu.actions.map((action, idx) => {
-          const enabled = action.enabled !== false
           const Icon = action.icon
-          const color = !enabled
-            ? 'rgba(164, 168, 177, 0.55)'
-            : action.destructive
-              ? THEME_COLORS.accent
-              : THEME_COLORS.ink
-          const iconColor =
-            action.destructive || !enabled ? color : (action.iconColor ?? THEME_COLORS.muted)
+
+          if (action === pending) {
+            return (
+              <div key="confirmation" role="none">
+                {action.dividerBefore && <div className="my-1 h-px bg-border" />}
+                <div className="flex h-8 items-center justify-between gap-1">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    tabIndex={-1}
+                    autoFocus
+                    className="button-plain h-7 flex-1 text-[12px]"
+                    onClick={close}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    tabIndex={-1}
+                    className="button-primary h-7 flex-1 text-[12px]"
+                    onClick={() => {
+                      close()
+                      action.onSelect()
+                    }}
+                  >
+                    <Icon size={14} />
+                    {action.confirmLabel}
+                  </button>
+                </div>
+              </div>
+            )
+          }
 
           return (
-            <div key={`${action.label}-${idx}`}>
-              {action.dividerBefore && <div className="my-1 h-px bg-edge" />}
+            <div key={`${action.label}-${idx}`} role="none">
+              {action.dividerBefore && <div className="my-1 h-px bg-border" />}
               <button
                 type="button"
                 role="menuitem"
-                disabled={!enabled}
-                title={action.help}
-                onMouseEnter={() => setActiveIndex(idx)}
+                tabIndex={-1}
+                disabled={action.enabled === false}
+                title={action.help ?? action.label}
+                onPointerMove={(e) => {
+                  if (document.activeElement !== e.currentTarget) {
+                    e.currentTarget.focus({ preventScroll: true })
+                  }
+                }}
                 onClick={() => {
-                  if (!enabled) return
+                  if (action.confirmLabel) {
+                    setPending(action)
+
+                    return
+                  }
+
                   close()
                   action.onSelect()
                 }}
                 className={[
-                  'flex h-8 w-full items-center gap-2.5 rounded-[5px] px-2.5 text-left text-[13px] transition-colors',
-                  enabled ? 'cursor-pointer' : 'cursor-default',
-                  activeIndex === idx && enabled ? 'bg-hover' : 'hover:bg-hover',
+                  'flex min-h-8 w-full cursor-pointer items-center gap-2.5 rounded-[5px] px-2.5 py-1 text-left text-[13px] focus:bg-hover disabled:text-muted',
+                  action.destructive ? 'text-danger' : 'text-ink',
                 ].join(' ')}
-                style={{ color }}
               >
-                <Icon size={15} className="shrink-0" style={{ color: iconColor }} />
+                <Icon
+                  size={15}
+                  className="shrink-0"
+                  color={
+                    action.destructive
+                      ? 'currentColor'
+                      : (action.iconColor ?? THEME_COLORS.muted)
+                  }
+                />
                 <span className="min-w-0 flex-1 truncate">{action.label}</span>
                 {action.shortcut && (
                   <span className="shrink-0 font-mono text-[11px] text-muted">

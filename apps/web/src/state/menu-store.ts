@@ -17,6 +17,7 @@ export interface MenuActionItem {
   readonly iconColor?: string
   readonly enabled?: boolean
   readonly destructive?: boolean
+  readonly confirmLabel?: string
   readonly dividerBefore?: boolean
 }
 
