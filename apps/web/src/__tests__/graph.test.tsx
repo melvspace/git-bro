@@ -191,6 +191,24 @@ describe('Commit graph edges', () => {
     }
   })
 
+  it('uses the count in a folded marker without changing the through track', () => {
+    const window = layoutGraph([commit('first', ['later'])], ['first'])
+    const { container } = render(
+      <CommitGraph
+        rows={window}
+        first={0}
+        end={1}
+        viewport={createGraphViewport(graph, 0)}
+        counts={new Map([['first', 23]])}
+        head={null}
+      />,
+    )
+
+    expect(container.querySelector('text')?.textContent).toBe('23')
+    const path = container.querySelector('path')!.getAttribute('d')
+    expect(path).toMatch(/^M [0-9.]+ -1 V 29$/)
+  })
+
   it('only fades the edges with more history lanes beyond them', () => {
     const start = createGraphViewport(graph, 0)
     const middle = createGraphViewport(graph, graph.maxOffset / 2)

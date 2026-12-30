@@ -6,6 +6,8 @@ import {
 } from '@git3/contracts'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
+  ChevronsDownUp,
+  ChevronsUpDown,
   FoldHorizontal,
   GitBranch,
   GitGraph,
@@ -30,10 +32,12 @@ import { SearchField } from '../../components/ui/SearchField'
 import { SplitHandle } from '../../components/ui/SplitHandle'
 import { useKeepVisible } from '../../components/ui/useKeepVisible'
 import type { RevisionDropHandler } from '../revisions/RevisionHandle'
+import { CollapsedLane } from './CollapsedLane'
 import { CommitRow } from './CommitRow'
 import { COMMIT_ROW_HEIGHT, CommitGraph } from './CommitGraph'
 import { useGraphViewport } from './useGraphViewport'
 import { useHistoryPages } from './useHistoryPages'
+import { useLaneFolding } from './useLaneFolding'
 
 const EMPTY_REFS: string[] = []
 
@@ -47,7 +51,7 @@ export const HistoryPanel = forwardRef<
   HistoryPanelHandle,
   {
     repo: RepositorySnapshot
-    selectedCommitId: string | null
+    selectedCommit: Commit | null
     onSelect: (commit: Commit) => void
     onMenu: (commit: Commit, pos: { x: number; y: number }) => void
     onRefMenu: (ref: string, pos: { x: number; y: number }) => void
@@ -55,7 +59,7 @@ export const HistoryPanel = forwardRef<
     onDrop: RevisionDropHandler
   }
 >(function HistoryPanel(
-  { repo, selectedCommitId, onSelect, onMenu, onRefMenu, onBranch, onDrop },
+  { repo, selectedCommit, onSelect, onMenu, onRefMenu, onBranch, onDrop },
   ref,
 ) {
   const searchInputRef = useRef<HTMLInputElement | null>(null)
@@ -64,7 +68,7 @@ export const HistoryPanel = forwardRef<
   const [scope, setScope] = useState<string | null>(null)
 
   const {
-    rows,
+    rows: history,
     lanes,
     nextOffset,
     loading,
@@ -82,13 +86,13 @@ export const HistoryPanel = forwardRef<
   useEffect(() => {
     if (!pendingTip.current || loading) return
 
-    const tip = rows[0]
+    const tip = history[0]
 
     if (tip && tip.commit.id === pendingTip.current) {
       pendingTip.current = null
       onSelect(tip.commit)
     }
-  }, [loading, rows, onSelect])
+  }, [loading, history, onSelect])
 
   const refsByCommit = useMemo(() => {
     const map = new Map<string, string[]>()
@@ -113,12 +117,24 @@ export const HistoryPanel = forwardRef<
   const geometry = viewport?.geometry
   const resizable = geometry && geometry.minWidth < geometry.maxWidth
 
-  const selectedIndex = useMemo(
-    () => selectedCommitId && !error
-      ? rows.findIndex((row) => row.commit.id === selectedCommitId)
-      : -1,
-    [rows, selectedCommitId, error],
-  )
+  const {
+    rows,
+    runs,
+    counts,
+    indices,
+    selectedIndex,
+    toggleRun,
+    toggleAll,
+  } = useLaneFolding({
+    root: repo.root,
+    history,
+    labels: refsByCommit,
+    head: repo.head,
+    selected: error ? null : selectedCommit?.id ?? null,
+    list: listScrollRef,
+    filtering: Boolean(filter),
+  })
+  const collapsed = counts.size > 0
 
   useKeepVisible(listScrollRef, {
     index: selectedIndex,
@@ -155,7 +171,7 @@ export const HistoryPanel = forwardRef<
 
       if (!targetId) return
 
-      const index = rows.findIndex((r) => r.commit.id === targetId)
+      const index = indices.get(targetId) ?? -1
 
       if (index < 0 || filter.length > 0) {
         showRef(refName)
@@ -167,7 +183,7 @@ export const HistoryPanel = forwardRef<
       handleSelectRow(rows[index]!)
       virtualizer.scrollToIndex(index, { align: 'center' })
     },
-    [repo.refs, rows, filter.length, showRef, handleSelectRow, virtualizer],
+    [repo.refs, indices, rows, filter.length, showRef, handleSelectRow, virtualizer],
   )
 
   useImperativeHandle(
@@ -226,12 +242,12 @@ export const HistoryPanel = forwardRef<
 
     if (!row) return
 
-    handleSelectRow(row)
+    if (!counts.has(row.commit.id)) handleSelectRow(row)
 
     virtualizer.scrollToIndex(index, { align: 'auto' })
     listScrollRef.current
       ?.querySelector<HTMLElement>(
-        `[data-commit-index="${index}"] [role="button"]`,
+        `[data-commit-index="${index}"] [data-history-entry]`,
       )
       ?.focus({ preventScroll: true })
   }
@@ -257,6 +273,17 @@ export const HistoryPanel = forwardRef<
             <Loader2 size={14} className="animate-spin text-muted" />
           ) : (
             <div className="desktop-toolbar flex h-full items-center gap-1.5">
+              {runs.size > 0 && (
+                <button
+                  type="button"
+                  title={collapsed ? 'Expand all lanes' : 'Collapse long lanes'}
+                  aria-pressed={collapsed}
+                  onClick={toggleAll}
+                  className="icon-button w-7 aria-pressed:bg-raised aria-pressed:text-accent"
+                >
+                  {collapsed ? <ChevronsUpDown size={16} /> : <ChevronsDownUp size={16} />}
+                </button>
+              )}
               {geometry?.canToggleFit && (
                 <button
                   type="button"
@@ -276,7 +303,7 @@ export const HistoryPanel = forwardRef<
                 title="Loaded commits"
                 className="font-mono text-[12px] text-muted tabular-nums"
               >
-                {rows.length}
+                {history.length}
                 {nextOffset === null ? '' : '+'}
                 <span className="sr-only"> commits</span>
               </span>
@@ -363,6 +390,7 @@ export const HistoryPanel = forwardRef<
                 {items.map((vRow) => {
                   const row = rows[vRow.index]
                   const id = row?.commit.id
+                  const run = id ? runs.get(id) : undefined
 
                   return (
                     <div
@@ -387,10 +415,19 @@ export const HistoryPanel = forwardRef<
                             {loading ? 'Loading…' : 'Load older commits'}
                           </button>
                         </div>
+                      ) : run && counts.has(row.commit.id) ? (
+                        <CollapsedLane
+                          run={run}
+                          selected={vRow.index === selectedIndex ? selectedCommit : null}
+                          focusable={vRow.index === focusIndex}
+                          onExpand={toggleRun}
+                        />
                       ) : (
                         <CommitRow
                           repo={repo}
                           row={row}
+                          runCount={run?.first.id === id ? run?.count : undefined}
+                          onCollapse={toggleRun}
                           refs={refsByCommit.get(row.commit.id) ?? EMPTY_REFS}
                           graph={Boolean(geometry)}
                           selected={vRow.index === selectedIndex}
@@ -415,6 +452,7 @@ export const HistoryPanel = forwardRef<
                     end={end}
                     viewport={viewport}
                     head={repo.head}
+                    counts={counts}
                   />
                 )}
               </div>

@@ -5,7 +5,7 @@ import {
   type GraphRow,
   type RepositorySnapshot,
 } from '@git3/contracts'
-import { Copy, Ellipsis } from 'lucide-react'
+import { ChevronDown, Copy, Ellipsis } from 'lucide-react'
 import { memo } from 'react'
 import { LabelChip } from '../../components/ui/LabelChip'
 import { copyWithNotice } from '../../utils/paths'
@@ -23,6 +23,8 @@ export const CommitRow = memo(function CommitRow({
   wideRefs,
   showAuthor,
   showDate,
+  runCount,
+  onCollapse,
   onSelect,
   onMenu,
   onRefMenu,
@@ -38,6 +40,8 @@ export const CommitRow = memo(function CommitRow({
   wideRefs: boolean
   showAuthor: boolean
   showDate: boolean
+  runCount?: number
+  onCollapse: (id: string) => void
   onSelect: (row: GraphRow) => void
   onMenu: (commit: Commit, pos: { x: number; y: number }) => void
   onRefMenu: (ref: string, pos: { x: number; y: number }) => void
@@ -113,6 +117,7 @@ export const CommitRow = memo(function CommitRow({
     >
       <div
         role="button"
+        data-history-entry=""
         aria-current={selected ? 'true' : undefined}
         aria-description={info}
         tabIndex={focusable ? 0 : -1}
@@ -136,7 +141,7 @@ export const CommitRow = memo(function CommitRow({
         <div
           className={[
             'flex min-w-0 flex-1 items-center',
-            graph ? 'pl-3' : 'pl-4',
+            runCount ? 'pl-7' : graph ? 'pl-3' : 'pl-4',
           ].join(' ')}
         >
           {refs.length > 0 && (
@@ -195,6 +200,19 @@ export const CommitRow = memo(function CommitRow({
           <div className="w-3.5 shrink-0" />
         </div>
       </div>
+      {runCount && (
+        <button
+          type="button"
+          title={`Collapse ${runCount} commits`}
+          aria-expanded
+          tabIndex={focusable ? 0 : -1}
+          style={{ left: 'calc(var(--graph-width) + 4px)' }}
+          className="icon-button absolute inset-y-0 h-full w-5 hover:text-blue"
+          onClick={() => onCollapse(commit.id)}
+        >
+          <ChevronDown size={16} />
+        </button>
+      )}
       {showDate && (
         <div className="absolute inset-y-0 right-2 hidden items-center gap-1 group-hover/commit:flex group-focus-within/commit:flex">
           <button

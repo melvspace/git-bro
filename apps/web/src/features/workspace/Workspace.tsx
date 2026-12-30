@@ -294,7 +294,7 @@ export function Workspace({
     else setShowRefs((v) => !v)
   }
 
-  const selectedCommitId = rightMode.kind === 'commit' ? rightMode.commit.id : null
+  const selectedCommit = rightMode.kind === 'commit' ? rightMode.commit : null
   const refsOpen = panelWidth < COMPACT_PANELS_WIDTH ? overlay : showRefs
   const activeDiffPath = viewer.centerView?.path
   const activeWorkingChange = viewer.centerView?.change
@@ -492,7 +492,7 @@ export function Workspace({
               <HistoryPanel
                 ref={historyRef}
                 repo={repo}
-                selectedCommitId={selectedCommitId}
+                selectedCommit={selectedCommit}
                 onSelect={pickCommit}
                 onMenu={(commit, pos) => openCommitMenu(repo, commit, pos, menuCallbacks)}
                 onRefMenu={(refName, pos) =>

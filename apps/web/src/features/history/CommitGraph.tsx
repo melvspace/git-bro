@@ -214,10 +214,12 @@ function CommitMarker({
   marker,
   spacing,
   head,
+  count,
 }: {
   marker: Marker
   spacing: number
   head: boolean
+  count?: number
 }) {
   const { row, x, y, pinProgress } = marker
   const limit = row.merge ? 5.2 : 10
@@ -235,10 +237,12 @@ function CommitMarker({
     ? lerpHex(
         THEME_COLORS.base,
         base,
-        0.61 * strength,
+        (count ? 0.28 : 0.61) * strength,
       )
     : color
-  const label = authorInitials(row.commit.author)
+  const label = count
+    ? count > 99 ? '99+' : String(count)
+    : authorInitials(row.commit.author)
 
   return (
     <g
@@ -268,7 +272,7 @@ function CommitMarker({
             THEME_COLORS.muted,
             pinProgress,
           )}
-          fontSize={radius < 10 ? 8.5 : 10}
+          fontSize={label.length > 2 ? 8 : radius < 10 ? 8.5 : 10}
           fontWeight={700}
         >
           {label}
@@ -285,12 +289,14 @@ export const CommitGraph = memo(function CommitGraph({
   end,
   viewport,
   head,
+  counts,
 }: {
   rows: readonly GraphRow[]
   first: number
   end: number
   viewport: GraphViewport
   head: string | null
+  counts?: ReadonlyMap<string, number>
 }) {
   const { geometry, trackMask } = viewport
   const {
@@ -313,6 +319,7 @@ export const CommitGraph = memo(function CommitGraph({
       marker={marker}
       spacing={geometry.spacing}
       head={marker.row.commit.id === head}
+      count={counts?.get(marker.row.commit.id)}
     />
   )
 
