@@ -1,6 +1,6 @@
 import type { Change, WorkingTree } from '@git3/contracts'
-import { GitMerge, Minus, Plus, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Check, GitMerge, Minus, Plus, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { CountBadge } from '../../components/ui/CountBadge'
 import { THEME_COLORS } from '../../utils/colors'
 import { FileLabel } from '../files/FileLabel'
@@ -48,8 +48,24 @@ export function ChangePane({
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(() => new Set())
   const [anchor, setAnchor] = useState<number | null>(null)
   const [dropHover, setDropHover] = useState(false)
+  const listRef = useRef<HTMLDivElement>(null)
+  const resumeIndex = useRef<number | null>(null)
+
+  const focusRow = (index: number) => {
+    const row = listRef.current?.querySelector<HTMLButtonElement>(
+      `[data-file-index="${index}"]`,
+    )
+    row?.focus()
+  }
 
   useEffect(() => {
+    const index = resumeIndex.current
+    resumeIndex.current = null
+
+    if (index !== null && files.length) {
+      requestAnimationFrame(() => focusRow(Math.min(index, files.length - 1)))
+    }
+
     setAnchor(null)
     setSelectedPaths((prev) => {
       if (prev.size === 0) return prev
@@ -66,6 +82,8 @@ export function ChangePane({
   const title = staged ? 'Staged' : 'Unstaged'
   const selection = files.filter((f) => selectedPaths.has(f.path))
   const count = selection.length
+  const canMove = (count ? selection : files).every((file) => file.status !== 'U')
+  const ActionIcon = staged ? Minus : Plus
 
   const handleRowClick = (index: number, e: React.MouseEvent) => {
     const file = files[index]!
@@ -134,39 +152,48 @@ export function ChangePane({
         dropHover ? 'ring-2 ring-inset ring-accent bg-accent/10' : '',
       ].join(' ')}
     >
-      <div className="flex h-9 shrink-0 items-center gap-1.5 bg-raised pl-3 pr-1.5">
-        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">
+      <div className="flex h-[34px] shrink-0 items-center gap-1.5 border-b border-edge bg-raised/80 pl-3 pr-1.5">
+        <span className="min-w-0 truncate text-[13px] font-semibold">
           {dropHover ? `Drop to ${verb.toLowerCase()}` : title}
         </span>
-
-        {count > 0 ? (
+        <CountBadge
+          count={files.length}
+          color={staged ? THEME_COLORS.green : THEME_COLORS.silver}
+        />
+        <div className="flex-1" />
+        {count > 0 && (
           <button
             type="button"
             title="Clear selection"
             onClick={() => setSelectedPaths(new Set())}
-            className="inline-flex h-6 w-6 items-center justify-center rounded text-muted hover:bg-hover hover:text-ink cursor-pointer"
+            className="icon-button size-6"
           >
             <X size={14} />
           </button>
-        ) : (
-          <CountBadge
-            count={files.length}
-            color={staged ? THEME_COLORS.green : THEME_COLORS.silver}
-          />
         )}
 
-        {files.length > 0 && !tree.hasConflicts && (
+        {files.length > 0 && canMove && (
           <button
             type="button"
+            title={
+              count
+                ? `${verb} selected files`
+                : filtered
+                  ? `${verb} matching files`
+                  : undefined
+            }
             onClick={() => onMove(count > 0 ? selection : files)}
-            className="rounded px-2 py-1 text-[12px] font-medium text-ink hover:bg-hover cursor-pointer"
+            className="button-plain h-7 gap-1 px-2 text-[12px] text-silver enabled:hover:text-ink"
           >
-            {count > 0 || filtered ? `${verb} ${count > 0 ? count : files.length}` : `${verb} all`}
+            <ActionIcon size={13} />
+            {count > 0 || filtered
+              ? `${verb} ${count > 0 ? count : files.length}`
+              : `${verb} all`}
           </button>
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
         {files.length === 0 ? (
           <div className="flex h-full items-center justify-center px-4 text-center text-[12px] text-muted">
             {filtered
@@ -184,21 +211,25 @@ export function ChangePane({
             const activeFiles = chosen ? selection : [file]
             const meta = statusMeta(file.status)
             const isConflict = file.status === 'U'
-            const canDrag = !isConflict
+            const movable = chosen ? canMove : !isConflict
 
             return (
               <div
                 key={`${file.staged ? 's' : 'u'}:${file.path}`}
-                draggable={canDrag}
+                draggable={movable}
                 onDragStart={(e) => {
-                  if (!canDrag) return
+                  if (!movable) return
+
                   useDragStore.getState().start({
                     kind: 'files',
                     repoRoot,
                     files: activeFiles,
                   })
                   e.dataTransfer.effectAllowed = 'move'
-                  e.dataTransfer.setData('application/x-git3-files', String(activeFiles.length))
+                  e.dataTransfer.setData(
+                    'application/x-git3-files',
+                    String(activeFiles.length),
+                  )
                 }}
                 onDragEnd={() => {
                   useDragStore.getState().clear()
@@ -211,7 +242,7 @@ export function ChangePane({
                     path: file.path,
                     onView: () => onView(file),
                     viewLabel: isConflict ? 'Resolve conflict…' : 'View changes',
-                    moveAction: activeFiles.some((f) => f.status === 'U')
+                    moveAction: !movable
                       ? undefined
                       : {
                           label:
@@ -224,26 +255,53 @@ export function ChangePane({
                   })
                 }}
                 className={[
-                  'group flex h-[30px] items-center pr-1 transition-colors',
+                  'group flex h-[30px] items-center border-l-2 pr-1 transition-colors',
                   isViewing
-                    ? 'border-l-2 border-l-blue bg-blue/12'
+                    ? 'border-l-blue bg-blue/12'
                     : chosen
-                      ? 'bg-edge'
-                      : 'bg-panel hover:bg-hover/50',
+                      ? 'border-l-transparent bg-blue/10'
+                      : 'border-l-transparent hover:bg-hover/50',
                 ].join(' ')}
               >
                 <button
                   type="button"
+                  data-file-index={index}
+                  aria-keyshortcuts={movable ? 'Space' : undefined}
+                  aria-description={`${meta.description} · ${file.path}`}
+                  aria-current={isViewing ? 'true' : undefined}
+                  aria-pressed={chosen}
                   onClick={(e) => handleRowClick(index, e)}
+                  onKeyDown={(e) => {
+                    if (e.altKey || e.ctrlKey || e.metaKey) return
+
+                    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                      e.preventDefault()
+                      focusRow(index + (e.key === 'ArrowDown' ? 1 : -1))
+                    }
+
+                    if (e.key === ' ' && movable) {
+                      e.preventDefault()
+
+                      if (e.repeat) return
+
+                      resumeIndex.current = index
+                      onMove(activeFiles)
+                    }
+                  }}
                   className="flex h-full min-w-0 flex-1 items-center text-left outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent cursor-pointer"
                 >
-                  <span
-                    title={meta.description}
-                    className="w-[32px] shrink-0 text-center font-mono text-[12px] font-bold"
-                    style={{ color: meta.color }}
-                  >
-                    {file.status}
-                  </span>
+                  {chosen ? (
+                    <Check size={15} className="mx-[8px] shrink-0 text-blue" />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      title={meta.description}
+                      className="w-[31px] shrink-0 text-center font-mono text-[12px] font-bold"
+                      style={{ color: meta.color }}
+                    >
+                      {file.status}
+                    </span>
+                  )}
 
                   <span className="min-w-0 flex-1">
                     <FileLabel path={file.path} />
@@ -254,8 +312,9 @@ export function ChangePane({
                   <button
                     type="button"
                     title="Resolve conflict"
+                    aria-label={`Resolve conflict in ${file.path}`}
                     onClick={() => onView(file)}
-                    className="inline-flex h-6 shrink-0 items-center gap-1 rounded px-2 text-[11px] font-medium text-accent outline-none hover:bg-accent/15 focus-visible:ring-1 focus-visible:ring-accent cursor-pointer"
+                    className="button-plain h-6 gap-1 px-2 text-[12px] text-danger enabled:hover:bg-accent/10"
                   >
                     <GitMerge size={12} />
                     <span>Resolve</span>
@@ -263,11 +322,21 @@ export function ChangePane({
                 ) : (
                   <button
                     type="button"
-                    title={`${verb} file`}
-                    onClick={() => onMove([file])}
-                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted outline-none hover:bg-hover hover:text-ink focus-visible:ring-1 focus-visible:ring-accent cursor-pointer"
+                    title={
+                      activeFiles.length > 1
+                        ? `${verb} ${activeFiles.length} selected files (Space)`
+                        : `${verb} file (Space)`
+                    }
+                    aria-label={
+                      activeFiles.length > 1
+                        ? `${verb} ${activeFiles.length} selected files`
+                        : `${verb} ${file.path}`
+                    }
+                    disabled={!movable}
+                    onClick={() => onMove(activeFiles)}
+                    className="icon-button size-6"
                   >
-                    {staged ? <Minus size={15} /> : <Plus size={15} />}
+                    <ActionIcon size={15} />
                   </button>
                 )}
               </div>

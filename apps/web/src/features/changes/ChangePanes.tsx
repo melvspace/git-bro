@@ -1,6 +1,7 @@
 import type { Change, WorkingTree } from '@git3/contracts'
 import { ListFilter } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { shortcutLabel } from '../../api/bridge'
 import { SearchField } from '../../components/ui/SearchField'
 import { SplitHandle } from '../../components/ui/SplitHandle'
 import { usePreferencesStore } from '../../state/preferences-store'
@@ -13,6 +14,7 @@ export function ChangePanes({
   filterInputRef,
   onView,
   onMove,
+  onVisibleFiles,
 }: {
   repoRoot: string
   tree: WorkingTree
@@ -20,6 +22,7 @@ export function ChangePanes({
   filterInputRef?: RefObject<HTMLInputElement | null>
   onView: (change: Change) => void
   onMove: (files: readonly Change[]) => void
+  onVisibleFiles?: (files: readonly Change[]) => void
 }) {
   const splitContainerRef = useRef<HTMLDivElement | null>(null)
   const [splitHeight, setSplitHeight] = useState(400)
@@ -60,6 +63,12 @@ export function ChangePanes({
     [tree.staged, filter],
   )
 
+  const visible = activeChange?.staged ? staged : unstaged
+
+  useEffect(() => {
+    onVisibleFiles?.(visible)
+  }, [onVisibleFiles, visible])
+
   const usableHeight = Math.max(152, splitHeight - 1)
   const minPane = Math.min(76, usableHeight / 2)
   const topHeight = Math.min(usableHeight - minPane, Math.max(minPane, usableHeight * ratio))
@@ -87,7 +96,7 @@ export function ChangePanes({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-[192px] flex-1 flex-col">
       <SearchField
         inputRef={filterInputRef}
         value={filterText}
@@ -95,6 +104,7 @@ export function ChangePanes({
         placeholder="Filter files by path"
         icon={ListFilter}
         clearLabel="Clear file filter"
+        shortcut={shortcutLabel('P')}
       />
       <div className="h-px shrink-0 bg-edge" />
 
@@ -129,6 +139,9 @@ export function ChangePanes({
         </div>
         <SplitHandle
           axis="vertical"
+          label="Resize unstaged files"
+          min={minPane}
+          max={usableHeight - minPane}
           offset={topHeight}
           onDrag={handleDrag}
           onEnd={handleEnd}
