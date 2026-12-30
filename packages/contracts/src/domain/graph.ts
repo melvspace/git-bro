@@ -153,11 +153,20 @@ export function graphLaneCenter(geometry: GraphGeometry, lane: number): number {
 }
 
 export function graphTrackLeft(geometry: GraphGeometry, offset: number): number {
-  return offset > 0 ? geometry.gutter : 0
+  // Open the gutter as the outer lane crosses the margin, up to the viewport edge.
+  const progress = clamp(
+    offset / GRAPH_MARGIN,
+    0,
+    1,
+  )
+
+  return geometry.gutter * progress
 }
 
 export function graphTrackRight(geometry: GraphGeometry, offset: number): number {
-  return offset < geometry.maxOffset ? geometry.width - geometry.gutter : geometry.width
+  const remaining = geometry.maxOffset - offset
+
+  return geometry.width - graphTrackLeft(geometry, remaining)
 }
 
 export function isGraphLaneVisible(

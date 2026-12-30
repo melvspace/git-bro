@@ -194,6 +194,34 @@ describe('Graph layout & geometry', () => {
     expect(wide.canToggleFit).toBe(true)
   })
 
+  it('keeps both outer lanes visible when only the margins overflow', () => {
+    const graph = computeGraphGeometry(
+      6,
+      800,
+      { preferredWidth: 177 },
+    )
+
+    expect(graph.maxOffset).toBe(3)
+
+    for (const offset of [0, 1.5, graph.maxOffset]) {
+      const mirrored = graph.maxOffset - offset
+      const left = graphTrackLeft(graph, offset)
+
+      expect(left).toBeLessThan(GRAPH_MARGIN)
+      expect(graphTrackRight(graph, mirrored)).toBeCloseTo(graph.width - left)
+
+      for (const lane of [0, 5]) {
+        const revealed = revealGraphLane(
+          graph,
+          lane,
+          offset,
+        )
+
+        expect(revealed).toBe(offset)
+      }
+    }
+  })
+
   it('computes initials, fit-all compression, edge pinning, and lane reveal', () => {
     expect(authorInitials('Mira Cole')).toBe('MC')
     expect(authorInitials('Eli')).toBe('E')

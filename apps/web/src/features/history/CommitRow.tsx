@@ -2,7 +2,6 @@ import {
   commitRevision,
   refRevision,
   type Commit,
-  type GraphGeometry,
   type GraphRow,
   type RepositorySnapshot,
 } from '@git3/contracts'
@@ -11,14 +10,13 @@ import { LabelChip } from '../../components/ui/LabelChip'
 import { copyWithNotice } from '../../utils/paths'
 import { RevisionHandle, type RevisionDropHandler } from '../revisions/RevisionHandle'
 import { revisionColor, revisionIcon } from '../revisions/revision-visuals'
-import { COMMIT_ROW_HEIGHT, GraphLaneSvg } from './GraphCanvasRow'
+import { COMMIT_ROW_HEIGHT, GraphLaneSvg, type GraphViewport } from './GraphCanvasRow'
 
 export function CommitRow({
   repo,
   row,
   refs,
-  geometry,
-  graphOffset,
+  viewport,
   selected,
   focusable,
   refWidth,
@@ -33,8 +31,7 @@ export function CommitRow({
   repo: RepositorySnapshot
   row: GraphRow
   refs: readonly string[]
-  geometry: GraphGeometry | null
-  graphOffset: number
+  viewport: GraphViewport | null
   selected: boolean
   focusable: boolean
   refWidth: number
@@ -82,12 +79,10 @@ export function CommitRow({
           selected ? 'bg-blue/15 shadow-[inset_3px_0_var(--color-blue)]' : 'hover:bg-hover/50',
         ].join(' ')}
       >
-        {geometry && (
-          <GraphLaneSvg row={row} geometry={geometry} head={head} offset={graphOffset} />
-        )}
+        {viewport && <GraphLaneSvg row={row} viewport={viewport} head={head} />}
 
         <div
-          className={['flex min-w-0 flex-1 items-center', geometry ? 'pl-3' : 'pl-4'].join(
+          className={['flex min-w-0 flex-1 items-center', viewport ? 'pl-3' : 'pl-4'].join(
             ' ',
           )}
         >

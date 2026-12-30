@@ -32,7 +32,7 @@ import { SplitHandle } from '../../components/ui/SplitHandle'
 import { usePreferencesStore } from '../../state/preferences-store'
 import type { RevisionDropHandler } from '../revisions/RevisionHandle'
 import { CommitRow } from './CommitRow'
-import { COMMIT_ROW_HEIGHT } from './GraphCanvasRow'
+import { COMMIT_ROW_HEIGHT, createGraphViewport } from './GraphCanvasRow'
 import { useHistoryPages } from './useHistoryPages'
 
 export interface HistoryPanelHandle {
@@ -133,6 +133,11 @@ export const HistoryPanel = forwardRef<
       },
     )
   }, [filter.length, lanes, containerWidth, graphWidth, fitGraph])
+
+  const viewport = useMemo(
+    () => geometry && createGraphViewport(geometry, graphOffset),
+    [geometry, graphOffset],
+  )
 
   useEffect(() => {
     if (!geometry || geometry.maxOffset === 0) {
@@ -449,8 +454,7 @@ export const HistoryPanel = forwardRef<
                           repo={repo}
                           row={rows[vRow.index]!}
                           refs={refsByCommit.get(rows[vRow.index]!.commit.id) ?? []}
-                          geometry={geometry}
-                          graphOffset={graphOffset}
+                          viewport={viewport}
                           selected={selectedCommitId === rows[vRow.index]!.commit.id}
                           focusable={vRow.index === focusIndex}
                           refWidth={refWidth}
