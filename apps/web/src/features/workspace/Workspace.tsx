@@ -6,11 +6,13 @@ import {
   type RevisionAction,
   type Worktree,
 } from '@git3/contracts'
-import { Loader2, RefreshCw } from 'lucide-react'
+import { AlertCircle, FolderX, Loader2, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
+import { ProgressLine } from '../../components/ui/ProgressLine'
 import { useTabsStore } from '../../state/tabs-store'
 import { notify } from '../../state/toast-store'
+import { basename } from '../../utils/paths'
 import { ChangesSidebar } from '../changes/ChangesSidebar'
 import { ConflictPane } from '../conflict/ConflictPane'
 import { CommitDetailsPanel } from '../details/CommitDetailsPanel'
@@ -73,17 +75,22 @@ export function Workspace({
   const loadRepo = useCallback(async () => {
     const token = ++loadTokenRef.current
     setLoading(true)
+
     try {
       const snapshot = await api.openRepo(path)
+
       if (token !== loadTokenRef.current) return
+
       if (snapshot.root !== path) {
         throw new Error(`The repository at ${path} is no longer available.`)
       }
+
       setRepo(snapshot)
       setError(null)
       setSnapshot(path, snapshot)
     } catch (err) {
       if (token !== loadTokenRef.current) return
+
       setError(err instanceof Error ? err.message : String(err))
     } finally {
       if (token === loadTokenRef.current) setLoading(false)
@@ -97,21 +104,27 @@ export function Workspace({
   const perform = useCallback(
     async (task: () => Promise<void>) => {
       if (busy) return
+
       setBusy(true)
+
       try {
         await task()
       } catch (err) {
         notify(err)
       } finally {
+        await loadRepo()
         setBusy(false)
-        refresh()
       }
     },
-    [busy, refresh],
+    [busy, loadRepo],
   )
 
   useEffect(() => {
     void loadRepo()
+
+    return () => {
+      loadTokenRef.current += 1
+    }
   }, [loadRepo])
 
   const prevActiveRef = useRef(active)
@@ -213,13 +226,16 @@ export function Workspace({
 
   if (error && !repo) {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-base p-6 text-center">
-        <p className="max-w-lg text-[13px] text-ink select-text">{error}</p>
-        <button
-          type="button"
-          onClick={refresh}
-          className="inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium text-ink hover:bg-hover cursor-pointer"
-        >
+      <div className="flex h-full flex-col items-center justify-center gap-3 overflow-y-auto p-6 text-center">
+        <FolderX className="shrink-0 text-muted" size={30} />
+        <h1 className="text-[15px] font-semibold">Couldn’t open repository</h1>
+        <p className="max-w-full truncate text-silver select-text" title={path}>
+          {path}
+        </p>
+        <p role="alert" className="max-w-lg text-muted select-text [overflow-wrap:anywhere]">
+          {error}
+        </p>
+        <button type="button" onClick={refresh} disabled={loading} className="button-plain">
           <RefreshCw size={15} />
           <span>Retry</span>
         </button>
@@ -230,7 +246,12 @@ export function Workspace({
   if (!repo) {
     return (
       <div className="flex h-full w-full items-center justify-center bg-base">
-        <Loader2 size={22} className="animate-spin text-muted" />
+        <Loader2
+          role="status"
+          aria-label="Opening repository"
+          size={22}
+          className="animate-spin text-muted"
+        />
       </div>
     )
   }
@@ -271,11 +292,13 @@ export function Workspace({
 
   return (
     <div
-      className={[
-        'flex h-full w-full flex-col bg-base',
-        busy ? 'pointer-events-none opacity-90' : '',
-      ].join(' ')}
+      className="flex h-full w-full flex-col bg-base"
+      aria-busy={loading || busy}
+      inert={busy}
     >
+      <h1 className="sr-only">
+        {basename(path)} · {repo.branch}
+      </h1>
       <WorkspaceToolbar
         repo={repo}
         width={panelWidth}
@@ -297,12 +320,17 @@ export function Workspace({
         onToggleDetails={() => setShowDetails((v) => !v)}
       />
 
-      {busy || loading ? (
-        <div className="relative h-[2px] w-full shrink-0 overflow-hidden bg-edge">
-          <div className="animate-indeterminate absolute inset-y-0 w-1/3 bg-accent" />
+      <ProgressLine active={busy || loading} label={busy ? 'Running Git' : 'Refreshing'} />
+      {error && (
+        <div role="alert" className="flex shrink-0 items-center gap-2 bg-accent/10 px-3 py-1">
+          <AlertCircle size={16} className="shrink-0 text-accent" />
+          <span title={error} className="min-w-0 flex-1 truncate select-text">
+            Refresh failed. Showing the last snapshot. {error}
+          </span>
+          <button type="button" className="button-plain h-7" onClick={refresh}>
+            Retry
+          </button>
         </div>
-      ) : (
-        <div className="h-px shrink-0 bg-edge" />
       )}
 
       <WorkspacePanels
