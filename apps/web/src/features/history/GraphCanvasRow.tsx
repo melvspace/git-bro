@@ -9,7 +9,7 @@ import {
 } from '@git3/contracts'
 import { CHART_COLORS, THEME_COLORS } from '../../utils/colors'
 
-export const COMMIT_ROW_HEIGHT = 36
+export const COMMIT_ROW_HEIGHT = 28
 const TRACK_FADE_WIDTH = 24
 const FADE_STEPS = 8
 
@@ -85,7 +85,7 @@ export function GraphLaneSvg({
   const { geometry, offset, trackMask } = viewport
   const h = COMMIT_ROW_HEIGHT
   const mid = h / 2
-  const limit = row.merge ? 6.2 : 12.0
+  const limit = row.merge ? 5.2 : 10
   const fraction = row.merge ? 0.28 : 0.43
   const radius = Math.min(limit, Math.max(1.5, geometry.spacing * fraction))
   const showInitials = !row.merge && radius >= 8
@@ -160,8 +160,8 @@ export function GraphLaneSvg({
     if ((row.after[i] ?? null) !== null) addTrack(i, 'out')
   }
 
-  const ringRadius = radius + Math.min(3.3, geometry.spacing * 0.16)
-  const headStroke = Math.min(1.8, Math.max(0.8, geometry.spacing / 6))
+  const ringRadius = radius + Math.min(2.4, geometry.spacing * 0.16)
+  const headStroke = Math.min(1.6, Math.max(0.8, geometry.spacing / 6))
   const initialsFill = lerpHex(
     '#ffffff',
     THEME_COLORS.muted,

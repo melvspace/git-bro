@@ -2,6 +2,7 @@ import { computeGraphGeometry, layoutGraph, type Commit } from '@git3/contracts'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  COMMIT_ROW_HEIGHT,
   createGraphViewport,
   GraphLaneSvg,
 } from '../features/history/GraphCanvasRow'
@@ -22,6 +23,28 @@ describe('Commit graph edges', () => {
     [commit('tip', ['base']), commit('base', [])],
     Array(5).fill('base'),
   )
+
+  it('fits the HEAD ring and merge markers inside compact rows', () => {
+    const viewport = createGraphViewport(graph, 0)
+    const { container } = render(
+      <>
+        <GraphLaneSvg row={rows[0]!} viewport={viewport} head />
+        <GraphLaneSvg row={{ ...rows[1]!, merge: true }} viewport={viewport} head={false} />
+      </>,
+    )
+    const [head, merge] = container.querySelectorAll('svg')
+    const ring = head!.querySelector('circle[stroke]')!
+    const stroke = Number(ring.getAttribute('stroke-width'))
+    const outer = Number(ring.getAttribute('r')) + stroke / 2
+
+    expect(COMMIT_ROW_HEIGHT).toBe(28)
+    expect(head!.getAttribute('height')).toBe(String(COMMIT_ROW_HEIGHT))
+    expect(Number(ring.getAttribute('cy'))).toBe(COMMIT_ROW_HEIGHT / 2)
+    expect(outer).toBeLessThan(COMMIT_ROW_HEIGHT / 2)
+    expect(head!.querySelector('text')).toBeTruthy()
+    expect(merge!.querySelector('text')).toBeNull()
+    expect(merge!.querySelector('circle')!.getAttribute('r')).toBe('5.2')
+  })
 
   it('fades straight tracks and overlapping bends together behind the markers', () => {
     const viewport = createGraphViewport(graph, 0)
