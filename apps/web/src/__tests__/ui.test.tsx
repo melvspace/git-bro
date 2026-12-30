@@ -195,7 +195,7 @@ describe('GIT3 UI components', () => {
     expect(background).not.toHaveBeenCalled()
   })
 
-  it('shows a binary summary without text layout controls', () => {
+  it('shows a binary summary and navigates to the next filtered file', () => {
     const diff = [
       'diff --git a/logo.png b/logo.png',
       'new file mode 100644',
@@ -203,12 +203,15 @@ describe('GIT3 UI components', () => {
       'Binary files /dev/null and b/logo.png differ',
       '',
     ].join('\n')
+    const next = vi.fn()
+    const stageNext = vi.fn()
 
     render(
       <DiffPane
         path="logo.png"
         diff={diff}
         change={{ path: 'logo.png', staged: false, status: '?' }}
+        navigation={{ index: 0, count: 2, next, stageNext }}
         onClose={vi.fn()}
         onApply={vi.fn()}
       />,
@@ -216,6 +219,10 @@ describe('GIT3 UI components', () => {
 
     expect(screen.getByText('Binary file')).toBeTruthy()
     expect(screen.queryByText('Side by side')).toBeNull()
+    fireEvent.keyDown(window, { key: 'ArrowRight', altKey: true })
+    expect(next).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByText('Stage & next'))
+    expect(stageNext).toHaveBeenCalledOnce()
   })
 
   it('accepts keyboard choices and preserves earlier choices on Shift-click', () => {

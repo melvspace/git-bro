@@ -1,6 +1,7 @@
 import {
   getRevisionActions,
   refRevision,
+  type Change,
   type Commit,
   type RepositorySnapshot,
   type RevisionAction,
@@ -64,6 +65,7 @@ export function Workspace({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [rightMode, setRightMode] = useState<RightPaneMode>({ kind: 'changes' })
+  const [visibleFiles, setVisibleFiles] = useState<readonly (Change | string)[]>([])
   const [commitMessage, setCommitMessage] = useState('')
   const [amend, setAmend] = useState(false)
   const [showRefs, setShowRefs] = useState(true)
@@ -304,6 +306,63 @@ export function Workspace({
         : 'Changes'
     : 'Graph'
 
+  const openFile = (file: Change | string) => {
+    setSingleDetails(false)
+
+    if (typeof file !== 'string') {
+      if (file.status === 'U') {
+        void viewer.openConflict(file)
+      } else {
+        void viewer.openDiff(
+          file.path,
+          () => api.workingDiff(repo.root, file),
+          file,
+        )
+      }
+    } else if (rightMode.kind === 'commit') {
+      void viewer.openDiff(file, () =>
+        api.commitFileDiff(
+          repo.root,
+          rightMode.commit.id,
+          file,
+        ),
+      )
+    } else if (rightMode.kind === 'compare') {
+      void viewer.openDiff(file, () =>
+        api.compareFileDiff(
+          repo.root,
+          rightMode.action.target.id,
+          rightMode.action.source.id,
+          file,
+        ),
+      )
+    }
+  }
+
+  const fileIndex = activeDiffPath
+    ? visibleFiles.findIndex((file) =>
+        typeof file === 'string'
+          ? file === activeDiffPath
+          : file.path === activeWorkingChange?.path,
+      )
+    : -1
+  const previousFile = fileIndex > 0 ? visibleFiles[fileIndex - 1] : undefined
+  const nextFile = fileIndex >= 0 ? visibleFiles[fileIndex + 1] : undefined
+  const openNext = nextFile ? () => openFile(nextFile) : undefined
+  const navigation =
+    fileIndex >= 0 && visibleFiles.length > 1
+      ? {
+          index: fileIndex,
+          count: visibleFiles.length,
+          previous: previousFile ? () => openFile(previousFile) : undefined,
+          next: openNext,
+          stageNext:
+            activeWorkingChange && openNext
+              ? () => void viewer.moveFiles([activeWorkingChange], openNext)
+              : undefined,
+        }
+      : undefined
+
   const handleCloseCenterView = () => {
     closeCenterView()
     setSingleDetails(true)
@@ -466,6 +525,7 @@ export function Workspace({
                   backLabel={backLabel}
                   onClose={handleCloseCenterView}
                   onApply={(lines) => void viewer.applyDiffSelection(lines)}
+                  navigation={navigation}
                 />
               </Suspense>
             )}
@@ -506,12 +566,8 @@ export function Workspace({
               activePath={activeDiffPath}
               filterInputRef={fileFilterRef}
               onClose={() => pickCommit(null)}
-              onViewFile={(filePath) => {
-                setSingleDetails(false)
-                void viewer.openDiff(filePath, () =>
-                  api.commitFileDiff(repo.root, rightMode.commit.id, filePath),
-                )
-              }}
+              onVisibleFiles={setVisibleFiles}
+              onViewFile={openFile}
             />
           ) : rightMode.kind === 'compare' ? (
             <ComparisonPanel
@@ -521,17 +577,8 @@ export function Workspace({
               activePath={activeDiffPath}
               filterInputRef={fileFilterRef}
               onClose={() => pickCommit(null)}
-              onViewFile={(filePath) => {
-                setSingleDetails(false)
-                void viewer.openDiff(filePath, () =>
-                  api.compareFileDiff(
-                    repo.root,
-                    rightMode.action.target.id,
-                    rightMode.action.source.id,
-                    filePath,
-                  ),
-                )
-              }}
+              onVisibleFiles={setVisibleFiles}
+              onViewFile={openFile}
             />
           ) : (
             <ChangesSidebar
@@ -543,18 +590,8 @@ export function Workspace({
               onMessageChange={setCommitMessage}
               onAmendChange={setAmend}
               onMoveFiles={(files) => void viewer.moveFiles(files)}
-              onViewFile={(change) => {
-                setSingleDetails(false)
-                if (change.status === 'U') {
-                  void viewer.openConflict(change)
-                } else {
-                  void viewer.openDiff(
-                    change.path,
-                    () => api.workingDiff(repo.root, change),
-                    change,
-                  )
-                }
-              }}
+              onVisibleFiles={setVisibleFiles}
+              onViewFile={openFile}
               onCommit={(text, isAmend) =>
                 void branchActions.execute(
                   [

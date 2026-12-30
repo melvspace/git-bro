@@ -2,6 +2,9 @@ import { Patch, type Change } from '@git3/contracts'
 import type { SelectedLineRange } from '@pierre/diffs'
 import {
   ArrowLeft,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
   Columns2,
   Copy,
   Rows2,
@@ -9,7 +12,10 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useViewerShortcuts } from '../../components/ui/useViewerShortcuts'
+import {
+  useViewerShortcuts,
+  type ViewerNavigation,
+} from '../../components/ui/useViewerShortcuts'
 import { usePreferencesStore } from '../../state/preferences-store'
 import { copyWithNotice } from '../../utils/paths'
 import { mapRangeToPatchIndices } from './patch-selection'
@@ -22,6 +28,7 @@ export function DiffPane({
   backLabel = 'Graph',
   onClose,
   onApply,
+  navigation,
 }: {
   path: string
   diff: string
@@ -29,6 +36,7 @@ export function DiffPane({
   backLabel?: string
   onClose: () => void
   onApply: (selectedLines: number[]) => void
+  navigation?: ViewerNavigation
 }) {
   const containerRef = useRef<HTMLElement | null>(null)
   const patch = useMemo(() => new Patch(diff), [diff])
@@ -68,7 +76,11 @@ export function DiffPane({
     return () => observer.disconnect()
   }, [])
 
-  useViewerShortcuts(containerRef, onClose)
+  useViewerShortcuts(
+    containerRef,
+    onClose,
+    navigation,
+  )
 
   const selectable = change?.status === 'M' && patch.selectable
   const verb = change?.staged ? 'Unstage' : 'Stage'
@@ -77,6 +89,7 @@ export function DiffPane({
   const hasText = patch.hunks.size > 0
   const contextOnly = selectedRange !== null && selected.size === 0
   const canMove = change && change.status !== 'U'
+  const stageNext = !selectedRange && navigation?.stageNext
 
   const toggleLayout = () => {
     setSplit(!split)
@@ -196,7 +209,7 @@ export function DiffPane({
         )}
       </div>
 
-      {canMove && (
+      {(canMove || navigation) && (
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-edge bg-panel px-2.5 py-2">
           {selectedRange ? (
             <button
@@ -206,27 +219,74 @@ export function DiffPane({
             >
               Clear selection
             </button>
-          ) : selectable ? (
+          ) : selectable && (!navigation || paneWidth >= 540) ? (
             <span className="min-w-[110px] flex-1 text-[12px] text-muted">
-              {paneWidth < 480
+              {paneWidth < 480 || (navigation && paneWidth < 740)
                 ? 'Select changes by line number.'
                 : `Click or drag line numbers to select lines, or ${verb.toLowerCase()} a hunk inline`}
             </span>
           ) : null}
 
-          <button
-            type="button"
-            disabled={contextOnly}
-            title={contextOnly ? 'Select added or removed lines' : undefined}
-            onClick={() => onApply(Array.from(selected))}
-            className="button-primary whitespace-nowrap"
-          >
-            {contextOnly
-              ? 'No changed lines'
-              : selected.size === 0
-                ? `${verb} file`
-                : `${verb} ${selected.size} ${selected.size === 1 ? 'line' : 'lines'}`}
-          </button>
+          {navigation && !selectedRange && (
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                title="Previous file (Alt+Left)"
+                aria-keyshortcuts="Alt+ArrowLeft"
+                disabled={!navigation.previous}
+                onClick={navigation.previous}
+                className="icon-button"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <span role="status" className="text-[12px] text-silver tabular-nums">
+                {navigation.index + 1} / {navigation.count}
+              </span>
+              <button
+                type="button"
+                title="Next file (Alt+Right)"
+                aria-keyshortcuts="Alt+ArrowRight"
+                disabled={!navigation.next}
+                onClick={navigation.next}
+                className="icon-button"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          )}
+
+          {canMove && (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={contextOnly}
+                title={contextOnly ? 'Select added or removed lines' : undefined}
+                onClick={() => onApply(Array.from(selected))}
+                className={
+                  stageNext && paneWidth >= 400
+                    ? 'button-plain px-2'
+                    : 'button-primary whitespace-nowrap'
+                }
+              >
+                {contextOnly
+                  ? 'No changed lines'
+                  : selected.size === 0
+                    ? `${verb} file`
+                    : `${verb} ${selected.size} ${selected.size === 1 ? 'line' : 'lines'}`}
+              </button>
+              {stageNext && (
+                <button
+                  type="button"
+                  title={`${verb} file and open the next file`}
+                  onClick={stageNext}
+                  className={paneWidth >= 400 ? 'button-primary' : 'button-primary w-8 px-0'}
+                >
+                  {paneWidth >= 400 && `${verb} & next`}
+                  <ArrowRight size={15} />
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </section>
