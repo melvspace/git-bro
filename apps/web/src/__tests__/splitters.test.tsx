@@ -37,6 +37,52 @@ afterEach(() => {
 })
 
 describe('Splitter dragging and persistence', () => {
+  it('keeps the original grab point beyond either bound and releases on cancellation', () => {
+    const onDrag = vi.fn()
+    const onEnd = vi.fn()
+    render(
+      <SplitHandle
+        axis="horizontal"
+        min={100}
+        max={300}
+        offset={200}
+        onDrag={onDrag}
+        onEnd={onEnd}
+      />,
+    )
+    const handle = screen.getByRole('separator')
+    fireEvent.pointerDown(handle, { button: 0, clientX: 203 })
+    expect(handle.dataset.dragging).toBe('true')
+
+    for (const clientX of [30, 70, 203, 360, 323, 203]) {
+      fireEvent.pointerMove(window, { clientX })
+    }
+
+    const deltas = onDrag.mock.calls.map(([delta]) => delta)
+    expect(deltas).toEqual([-100, 100, 100, -100])
+    fireEvent.pointerCancel(window)
+    fireEvent.pointerMove(window, { clientX: 254 })
+    expect(onDrag).toHaveBeenCalledTimes(4)
+    expect(onEnd).toHaveBeenCalledOnce()
+    expect(handle.dataset.dragging).toBeUndefined()
+  })
+
+  it('maps CSS zoom to local drag deltas', () => {
+    const onDrag = vi.fn()
+    render(<SplitHandle axis="horizontal" offset={200} onDrag={onDrag} />)
+    const handle = screen.getByRole('separator')
+    Object.defineProperty(
+      handle,
+      'currentCSSZoom',
+      { value: 1.5 },
+    )
+
+    fireEvent.pointerDown(handle, { button: 0, clientX: 300 })
+    fireEvent.pointerMove(window, { clientX: 315 })
+    fireEvent.pointerUp(window)
+    expect(onDrag).toHaveBeenCalledWith(10)
+  })
+
   it('resizes from the keyboard along the correct axis and resets on Enter', () => {
     const onDrag = vi.fn()
     const onEnd = vi.fn()

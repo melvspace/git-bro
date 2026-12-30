@@ -86,6 +86,18 @@ body,
   background-color: var(--color-border);
 }
 
+/* Pointer capture redirects events, but Chromium still hit-tests :hover. */
+[role="separator"][data-dragging] {
+  z-index: 60;
+}
+
+[role="separator"][data-dragging]::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  user-select: none;
+}
+
 :is(button, [role="button"], [role="separator"], [role="menuitem"], [tabindex="0"]):focus-visible {
   outline: 2px solid var(--color-blue);
   outline-offset: -2px;

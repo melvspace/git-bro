@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
+import { flushSync } from 'react-dom'
 
 export function SplitHandle({
   axis,
@@ -26,32 +27,47 @@ export function SplitHandle({
   const onEndRef = useRef(onEnd)
   const isHorizontal = axis === 'horizontal'
 
-  useEffect(() => () => cleanupRef.current?.(), [])
+  useLayoutEffect(() => () => cleanupRef.current?.(), [])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     onDragRef.current = onDrag
-  }, [onDrag])
-
-  useEffect(() => {
     onEndRef.current = onEnd
-  }, [onEnd])
+  }, [onDrag, onEnd])
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return
 
     e.preventDefault()
     cleanupRef.current?.()
-    let last = isHorizontal ? e.clientX : e.clientY
+    const handle = e.currentTarget
+    const pointer = e.pointerId
+    const origin = isHorizontal ? e.clientX : e.clientY
+    const zoom = handle.currentCSSZoom || 1
+    const start = offset ?? 0
+    let last = start
+
+    if (e.isTrusted) handle.setPointerCapture(pointer)
+
+    handle.dataset.dragging = 'true'
 
     const onMove = (ev: PointerEvent) => {
-      const current = isHorizontal ? ev.clientX : ev.clientY
+      if (ev.pointerId !== pointer) return
+
+      // Keep the grab point even when the pointer travels beyond either limit.
+      const position = isHorizontal ? ev.clientX : ev.clientY
+      const desired = start + (position - origin) / zoom
+      const current = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, desired))
       const delta = current - last
       last = current
 
-      if (delta !== 0) onDragRef.current(delta)
+      // Native pointer moves arrive before paint. Commit the pane and splitter
+      // together so a deferred React update cannot leave either one a frame behind.
+      if (delta !== 0) flushSync(() => onDragRef.current(delta))
     }
 
-    const onUp = () => {
+    const onUp = (event: Event) => {
+      if ('pointerId' in event && event.pointerId !== pointer) return
+
       cleanupRef.current?.()
       onEndRef.current?.()
     }
@@ -61,9 +77,14 @@ export function SplitHandle({
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onUp)
       window.removeEventListener('blur', onUp)
+      handle.removeEventListener('lostpointercapture', onUp)
+      delete handle.dataset.dragging
       cleanupRef.current = null
+
+      if (handle.hasPointerCapture?.(pointer)) handle.releasePointerCapture(pointer)
     }
 
+    handle.addEventListener('lostpointercapture', onUp)
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onUp)
@@ -111,6 +132,7 @@ export function SplitHandle({
       onDoubleClick={onReset}
       style={style}
       className={[
+        'touch-none select-none',
         offset !== undefined ? 'absolute z-20' : 'relative shrink-0 z-20',
         isHorizontal
           ? 'top-0 bottom-0 w-2 cursor-col-resize group'
@@ -120,7 +142,7 @@ export function SplitHandle({
     >
       <div
         className={[
-          'absolute bg-transparent transition-colors group-hover:bg-accent/80',
+          'pointer-events-none absolute bg-transparent transition-colors group-hover:bg-accent/80 group-data-[dragging]:bg-accent',
           isHorizontal ? 'left-[3px] top-0 bottom-0 w-[2px]' : 'top-[3px] left-0 right-0 h-[2px]',
         ].join(' ')}
       />
