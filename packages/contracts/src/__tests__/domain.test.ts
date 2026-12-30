@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  GRAPH_AUTHOR_THRESHOLD,
   GRAPH_MARGIN,
   Patch,
   applyConflictResolutions,
@@ -192,6 +193,84 @@ describe('Graph layout & geometry', () => {
     expect(wide.maxWidth).toBe(wide.contentWidth)
     expect(wide.maxOffset).toBeGreaterThan(0)
     expect(wide.canToggleFit).toBe(true)
+  })
+
+  it('aligns the divider to device pixels without changing regular lane positions', () => {
+    for (const pixelRatio of [0.7, 1, 1.125, 1.29999995, 1.8, 2]) {
+      const positions = new Set<number>()
+
+      for (let step = 0; step < 60; step++) {
+        const preferredWidth = 162 + step / pixelRatio
+        const graph = computeGraphGeometry(
+          18,
+          964,
+          { pixelRatio, preferredWidth },
+        )
+        const pixels = graph.width * pixelRatio
+
+        const distance = Math.abs(graph.width - preferredWidth) * pixelRatio
+        expect(pixels).toBeCloseTo(Math.round(pixels))
+        expect(distance).toBeLessThanOrEqual(0.50001)
+        positions.add(graphLaneCenter(graph, 4))
+
+        const full = computeGraphGeometry(
+          18,
+          964,
+          { pixelRatio, preferredWidth: graph.maxWidth },
+        )
+
+        expect(full.maxOffset).toBe(0)
+        expect(full.canToggleFit).toBe(false)
+      }
+
+      expect(positions.size).toBe(1)
+    }
+  })
+
+  it('keeps all lanes fitted when resizing and preserves the regular width', () => {
+    const options = { fitAll: true, preferredWidth: 240, pixelRatio: 1.3 }
+    const full = computeGraphGeometry(
+      42,
+      900,
+      options,
+    )
+    const smaller = computeGraphGeometry(
+      42,
+      900,
+      { ...options, fitWidth: full.width - 1 },
+    )
+
+    expect(smaller.maxOffset).toBe(0)
+    expect(smaller.spacing).toBeLessThan(full.spacing)
+    expect(full.spacing - smaller.spacing).toBeLessThan(0.05)
+    expect(graphLaneCenter(smaller, 41)).toBeCloseTo(smaller.width - GRAPH_MARGIN)
+
+    const normal = computeGraphGeometry(
+      42,
+      900,
+      { ...options, fitAll: false, fitWidth: smaller.width },
+    )
+
+    expect(normal.width).toBe(240)
+    expect(normal.maxOffset).toBeGreaterThan(0)
+  })
+
+  it('reserves the author column through subpixel changes in the pane width', () => {
+    for (const pixelRatio of [0.7, 1.1, 1.25, 1.29999995, 1.625]) {
+      for (let step = 0; step < 60; step++) {
+        const noise = step % 2 ? 0.00004 : -0.00004
+        const available = 1100 + (step + 0.5) / pixelRatio + noise
+        const graph = computeGraphGeometry(
+          60,
+          available,
+          { pixelRatio },
+        )
+        const remaining = available - graph.titleStart
+
+        expect(remaining).toBeGreaterThanOrEqual(GRAPH_AUTHOR_THRESHOLD - 0.00001)
+        expect(remaining).toBeLessThan(GRAPH_AUTHOR_THRESHOLD + 1 / pixelRatio)
+      }
+    }
   })
 
   it('keeps both outer lanes visible when only the margins overflow', () => {

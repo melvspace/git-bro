@@ -85,6 +85,7 @@ export const GRAPH_TITLE_GAP = 8
 export const GRAPH_AUTHOR_THRESHOLD = 460
 
 export interface GraphGeometry {
+  readonly pixelRatio: number
   readonly width: number
   readonly contentWidth: number
   readonly spacing: number
@@ -103,46 +104,61 @@ export function computeGraphGeometry(
     pixelRatio?: number
     preferredWidth?: number | null
     fitAll?: boolean
+    fitWidth?: number | null
   },
 ): GraphGeometry {
   const pixelRatio = options?.pixelRatio ?? 1
   const preferredWidth = options?.preferredWidth ?? null
   const fitAll = options?.fitAll ?? false
 
-  const pitch = Math.round(28 * pixelRatio) / pixelRatio
+  const snap = (value: number) => Math.round(value * pixelRatio) / pixelRatio
+
+  const pitch = snap(28)
   const span = Math.max(0, lanes - 1)
-  const natural = 2 * GRAPH_MARGIN + pitch * span
+  const natural = snap(2 * GRAPH_MARGIN + pitch * span)
 
   // The saved splitter width can come from a history with many more lanes.
   const viewportLimit = Math.max(
     2 * GRAPH_MARGIN,
     available - Math.min(144, available / 2),
   )
-  const maxWidth = Math.min(natural, viewportLimit)
-  const minWidth = Math.min(maxWidth, 102)
+  const maxWidth = Math.min(natural, snap(viewportLimit))
+  const minWidth = Math.min(maxWidth, snap(102))
   const automatic = Math.max(
     available * 0.45,
     available - GRAPH_TITLE_GAP - GRAPH_AUTHOR_THRESHOLD,
   )
+  // Round the automatic budget down. A fraction of a pixel taken from the
+  // author column would otherwise make it blink as adjacent panes resize.
+  const requested = preferredWidth === null
+    ? Math.floor(automatic * pixelRatio) / pixelRatio
+    : snap(preferredWidth)
   const regularWidth = clamp(
-    preferredWidth ?? automatic,
+    requested,
     minWidth,
     maxWidth,
   )
-  const width = fitAll ? maxWidth : regularWidth
+  const width = fitAll
+    ? clamp(
+        snap(options?.fitWidth ?? maxWidth),
+        minWidth,
+        maxWidth,
+      )
+    : regularWidth
 
   const compact = fitAll && width < natural && span > 0
   const spacing = compact ? Math.max(0, width - 2 * GRAPH_MARGIN) / span : pitch
   const contentWidth = fitAll ? width : natural
 
   return {
+    pixelRatio,
     width,
     contentWidth,
     spacing,
     minWidth,
     maxWidth,
     maxOffset: Math.max(0, contentWidth - width),
-    canToggleFit: regularWidth < natural,
+    canToggleFit: regularWidth < natural || width < regularWidth,
     titleStart: width + GRAPH_TITLE_GAP,
     gutter: Math.min(34, width / 3),
   }

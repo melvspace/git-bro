@@ -1,7 +1,5 @@
 import {
   GRAPH_AUTHOR_THRESHOLD,
-  computeGraphGeometry,
-  revealGraphLane,
   type Commit,
   type GraphRow,
   type RepositorySnapshot,
@@ -31,11 +29,13 @@ import { shortcutLabel } from '../../api/bridge'
 import { SearchField } from '../../components/ui/SearchField'
 import { SplitHandle } from '../../components/ui/SplitHandle'
 import { useKeepVisible } from '../../components/ui/useKeepVisible'
-import { usePreferencesStore } from '../../state/preferences-store'
 import type { RevisionDropHandler } from '../revisions/RevisionHandle'
 import { CommitRow } from './CommitRow'
-import { COMMIT_ROW_HEIGHT, createGraphViewport } from './GraphCanvasRow'
+import { COMMIT_ROW_HEIGHT, CommitGraph } from './CommitGraph'
+import { useGraphViewport } from './useGraphViewport'
 import { useHistoryPages } from './useHistoryPages'
+
+const EMPTY_REFS: string[] = []
 
 export interface HistoryPanelHandle {
   readonly focusSearch: () => void
@@ -59,26 +59,19 @@ export const HistoryPanel = forwardRef<
   ref,
 ) {
   const searchInputRef = useRef<HTMLInputElement | null>(null)
-  const containerRef = useRef<HTMLDivElement | null>(null)
   const listScrollRef = useRef<HTMLDivElement | null>(null)
-  const hScrollRef = useRef<HTMLDivElement | null>(null)
-
-  const [containerWidth, setContainerWidth] = useState(640)
-  const [graphWidth, setGraphWidth] = useState<number | null>(() =>
-    usePreferencesStore.getState().getInt('graphWidth'),
-  )
-  const [fitGraph, setFitGraph] = useState<boolean>(
-    () => usePreferencesStore.getState().getInt('fitGraph') === 1,
-  )
-  const graphWidthRef = useRef<number | null>(graphWidth)
-  const fitGraphRef = useRef<boolean>(fitGraph)
-  graphWidthRef.current = graphWidth
-  fitGraphRef.current = fitGraph
-  const [graphOffset, setGraphOffset] = useState(0)
   const [query, setQuery] = useState('')
   const [scope, setScope] = useState<string | null>(null)
 
-  const { rows, lanes, nextOffset, loading, error, filter, loadPage } = useHistoryPages({
+  const {
+    rows,
+    lanes,
+    nextOffset,
+    loading,
+    error,
+    filter,
+    loadPage,
+  } = useHistoryPages({
     repo,
     query,
     scope,
@@ -99,57 +92,26 @@ export const HistoryPanel = forwardRef<
 
   const refsByCommit = useMemo(() => {
     const map = new Map<string, string[]>()
+
     for (const [refName, commitId] of Object.entries(repo.refs)) {
       let group = map.get(commitId)
+
       if (!group) {
         group = []
         map.set(commitId, group)
       }
+
       if (refName === repo.currentRef) group.unshift(refName)
       else group.push(refName)
     }
+
     return map
   }, [repo.refs, repo.currentRef])
 
-  useEffect(() => {
-    const el = containerRef.current
-    if (!el) return
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) setContainerWidth(entry.contentRect.width)
-    })
-    observer.observe(el)
-    setContainerWidth(el.clientWidth)
-    return () => observer.disconnect()
-  }, [])
-
-  const geometry = useMemo(() => {
-    if (filter.length > 0) return null
-
-    return computeGraphGeometry(
-      lanes,
-      containerWidth,
-      {
-        pixelRatio: window.devicePixelRatio || 1,
-        preferredWidth: graphWidth,
-        fitAll: fitGraph,
-      },
-    )
-  }, [filter.length, lanes, containerWidth, graphWidth, fitGraph])
-
-  const viewport = useMemo(
-    () => geometry && createGraphViewport(geometry, graphOffset),
-    [geometry, graphOffset],
-  )
-
-  useEffect(() => {
-    if (!geometry || geometry.maxOffset === 0) {
-      setGraphOffset(0)
-      if (hScrollRef.current) hScrollRef.current.scrollLeft = 0
-    } else if (graphOffset > geometry.maxOffset) {
-      setGraphOffset(geometry.maxOffset)
-      if (hScrollRef.current) hScrollRef.current.scrollLeft = geometry.maxOffset
-    }
-  }, [geometry, graphOffset])
+  const graph = useGraphViewport(lanes, Boolean(filter))
+  const { viewport, containerWidth, fitGraph, revealLane } = graph
+  const geometry = viewport?.geometry
+  const resizable = geometry && geometry.minWidth < geometry.maxWidth
 
   const selectedIndex = useMemo(
     () => selectedCommitId && !error
@@ -157,6 +119,7 @@ export const HistoryPanel = forwardRef<
       : -1,
     [rows, selectedCommitId, error],
   )
+
   useKeepVisible(listScrollRef, {
     index: selectedIndex,
     itemSize: COMMIT_ROW_HEIGHT,
@@ -173,20 +136,9 @@ export const HistoryPanel = forwardRef<
   const handleSelectRow = useCallback(
     (row: GraphRow) => {
       onSelect(row.commit)
-
-      if (geometry && geometry.maxOffset > 0 && hScrollRef.current) {
-        const target = revealGraphLane(
-          geometry,
-          row.lane,
-          graphOffset,
-        )
-
-        if (target !== graphOffset) {
-          hScrollRef.current.scrollTo({ left: target, behavior: 'smooth' })
-        }
-      }
+      revealLane(row.lane)
     },
-    [onSelect, geometry, graphOffset],
+    [onSelect, revealLane],
   )
 
   const showRef = useCallback((refName: string | null) => {
@@ -200,14 +152,18 @@ export const HistoryPanel = forwardRef<
   const reveal = useCallback(
     (refName: string) => {
       const targetId = repo.refs[refName]
+
       if (!targetId) return
+
       const index = rows.findIndex((r) => r.commit.id === targetId)
+
       if (index < 0 || filter.length > 0) {
         showRef(refName)
         pendingTip.current = targetId
 
         return
       }
+
       handleSelectRow(rows[index]!)
       virtualizer.scrollToIndex(index, { align: 'center' })
     },
@@ -227,59 +183,14 @@ export const HistoryPanel = forwardRef<
     [reveal, showRef],
   )
 
-  const toggleFitGraph = () => {
-    const next = !fitGraph
-    fitGraphRef.current = next
-    setFitGraph(next)
-    usePreferencesStore.getState().save('fitGraph', next ? 1 : 0)
-  }
-
-  const handleGraphResize = (delta: number) => {
-    if (!geometry || delta === 0) return
-
-    const start = fitGraphRef.current
-      ? geometry.width
-      : (graphWidthRef.current ?? geometry.width)
-    const clampedStart = Math.min(geometry.maxWidth, Math.max(geometry.minWidth, start))
-    const next = Math.min(
-      geometry.maxWidth,
-      Math.max(geometry.minWidth, clampedStart + delta),
-    )
-
-    if (next === clampedStart) return
-
-    graphWidthRef.current = next
-    fitGraphRef.current = false
-    setGraphWidth(next)
-    setFitGraph(false)
-  }
-
-  const handleGraphResizeEnd = () => {
-    const width = graphWidthRef.current
-    if (width === null || fitGraphRef.current) return
-    const prefs = usePreferencesStore.getState()
-    prefs.save('graphWidth', Math.round(width))
-    if (prefs.getInt('fitGraph') === 1) prefs.save('fitGraph', 0)
-  }
-
   const handleVerticalScroll = () => {
     const el = listScrollRef.current
+
     if (!el || loading || error !== null || nextOffset === null) return
+
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 350) {
       void loadPage(nextOffset)
     }
-  }
-
-  const handleWheelPan = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (!geometry || geometry.maxOffset === 0 || !hScrollRef.current) return
-    const localX = e.clientX - e.currentTarget.getBoundingClientRect().left
-    if (localX >= geometry.width) return
-    if (!e.shiftKey && Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
-    const delta = e.shiftKey ? e.deltaY : e.deltaX
-    if (delta === 0) return
-    e.preventDefault()
-    hScrollRef.current.scrollLeft += delta
-    setGraphOffset(hScrollRef.current.scrollLeft)
   }
 
   const contentWidth = Math.round(containerWidth - (geometry?.titleStart ?? 12))
@@ -292,6 +203,8 @@ export const HistoryPanel = forwardRef<
   const messageWidth = contentWidth - authorWidth - dateWidth - 24
   const refWidth = Math.max(50, Math.min(352, messageWidth * 0.46))
   const items = virtualizer.getVirtualItems()
+  const first = items[0]?.index ?? 0
+  const end = Math.min(rows.length, (items.at(-1)?.index ?? -1) + 1)
   const selectedItem = items.find(
     (item) => item.index === selectedIndex,
   )
@@ -314,6 +227,7 @@ export const HistoryPanel = forwardRef<
     if (!row) return
 
     handleSelectRow(row)
+
     virtualizer.scrollToIndex(index, { align: 'auto' })
     listScrollRef.current
       ?.querySelector<HTMLElement>(
@@ -347,7 +261,7 @@ export const HistoryPanel = forwardRef<
                 <button
                   type="button"
                   title={fitGraph ? 'Restore graph width' : `Fit all ${lanes} lanes`}
-                  onClick={toggleFitGraph}
+                  onClick={graph.toggleFitGraph}
                   className="icon-button w-7"
                 >
                   {fitGraph ? (
@@ -391,7 +305,7 @@ export const HistoryPanel = forwardRef<
       )}
 
       <div
-        ref={containerRef}
+        ref={graph.containerRef}
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
       >
         {error ? (
@@ -434,12 +348,12 @@ export const HistoryPanel = forwardRef<
             <div
               ref={listScrollRef}
               onScroll={handleVerticalScroll}
-              onWheel={handleWheelPan}
               onKeyDown={moveFocus}
               className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden [overflow-anchor:none]"
             >
               <div
                 style={{
+                  '--graph-width': (geometry?.width ?? 0) + 'px',
                   '--ref-width': refWidth + 'px',
                   height: virtualizer.getTotalSize(),
                   position: 'relative',
@@ -447,21 +361,22 @@ export const HistoryPanel = forwardRef<
                 } as CSSProperties}
               >
                 {items.map((vRow) => {
-                  const isLoadMore = vRow.index === rows.length
+                  const row = rows[vRow.index]
+                  const id = row?.commit.id
+
                   return (
                     <div
-                      key={vRow.key}
-                      data-commit-index={isLoadMore ? undefined : vRow.index}
+                      key={id ?? 'load-more'}
+                      data-commit-index={row ? vRow.index : undefined}
                       style={{
                         position: 'absolute',
-                        top: 0,
+                        top: vRow.start,
                         left: 0,
                         width: '100%',
                         height: vRow.size,
-                        transform: `translateY(${vRow.start}px)`,
                       }}
                     >
-                      {isLoadMore ? (
+                      {!row ? (
                         <div className="flex h-full items-center justify-center">
                           <button
                             type="button"
@@ -475,9 +390,9 @@ export const HistoryPanel = forwardRef<
                       ) : (
                         <CommitRow
                           repo={repo}
-                          row={rows[vRow.index]!}
-                          refs={refsByCommit.get(rows[vRow.index]!.commit.id) ?? []}
-                          viewport={viewport}
+                          row={row}
+                          refs={refsByCommit.get(row.commit.id) ?? EMPTY_REFS}
+                          graph={Boolean(geometry)}
                           selected={vRow.index === selectedIndex}
                           focusable={vRow.index === focusIndex}
                           wideRefs={refWidth >= 245}
@@ -493,21 +408,35 @@ export const HistoryPanel = forwardRef<
                     </div>
                   )
                 })}
+                {viewport && first < end && (
+                  <CommitGraph
+                    rows={rows}
+                    first={first}
+                    end={end}
+                    viewport={viewport}
+                    head={repo.head}
+                  />
+                )}
               </div>
             </div>
 
-            {geometry && geometry.maxOffset > 0 && (
-              <div
-                ref={hScrollRef}
-                onScroll={(e) => setGraphOffset(e.currentTarget.scrollLeft)}
-                style={{ width: geometry.width }}
-                className="h-3 shrink-0 overflow-x-auto overflow-y-hidden border-t border-edge bg-panel"
-              >
-                <div style={{ width: geometry.contentWidth, height: 1 }} />
+            {/* Keep the last row stationary when the scrollbar reaches its limit. */}
+            {geometry && (resizable || geometry.maxOffset > 0) && (
+              <div className="h-3 shrink-0">
+                {geometry.maxOffset > 0 && (
+                  <div
+                    ref={graph.hScrollRef}
+                    onScroll={graph.handleGraphScroll}
+                    style={{ width: geometry.width }}
+                    className="h-full overflow-x-auto overflow-y-hidden border-t border-edge bg-panel"
+                  >
+                    <div style={{ width: geometry.contentWidth, height: 1 }} />
+                  </div>
+                )}
               </div>
             )}
 
-            {geometry && rows.length > 0 && geometry.minWidth < geometry.maxWidth && (
+            {geometry && rows.length > 0 && resizable && (
               <>
                 <div
                   style={{ left: geometry.width }}
@@ -519,9 +448,9 @@ export const HistoryPanel = forwardRef<
                   min={geometry.minWidth}
                   max={geometry.maxWidth}
                   offset={geometry.width}
-                  onDrag={handleGraphResize}
-                  onEnd={handleGraphResizeEnd}
-                  onReset={geometry.canToggleFit ? toggleFitGraph : undefined}
+                  onDrag={graph.handleGraphResize}
+                  onEnd={graph.handleGraphResizeEnd}
+                  onReset={geometry.canToggleFit ? graph.toggleFitGraph : undefined}
                 />
               </>
             )}

@@ -6,17 +6,18 @@ import {
   type RepositorySnapshot,
 } from '@git3/contracts'
 import { Copy, Ellipsis } from 'lucide-react'
+import { memo } from 'react'
 import { LabelChip } from '../../components/ui/LabelChip'
 import { copyWithNotice } from '../../utils/paths'
 import { RevisionHandle, type RevisionDropHandler } from '../revisions/RevisionHandle'
 import { revisionColor, revisionIcon } from '../revisions/revision-visuals'
-import { COMMIT_ROW_HEIGHT, GraphLaneSvg, type GraphViewport } from './GraphCanvasRow'
+import { COMMIT_ROW_HEIGHT } from './CommitGraph'
 
-export function CommitRow({
+export const CommitRow = memo(function CommitRow({
   repo,
   row,
   refs,
-  viewport,
+  graph,
   selected,
   focusable,
   wideRefs,
@@ -31,7 +32,7 @@ export function CommitRow({
   repo: RepositorySnapshot
   row: GraphRow
   refs: readonly string[]
-  viewport: GraphViewport | null
+  graph: boolean
   selected: boolean
   focusable: boolean
   wideRefs: boolean
@@ -44,7 +45,6 @@ export function CommitRow({
   onDrop: RevisionDropHandler
 }) {
   const { commit } = row
-  const head = commit.id === repo.head
   const subject = commit.subject || '(no commit message)'
   const info = `${commit.author} · ${commit.date} · ${commit.id.slice(0, 8)}`
   const countWidth = String(refs.length - 1).length + 1
@@ -127,18 +127,17 @@ export function CommitRow({
             onSelect(row)
           }
         }}
-        style={{ height: COMMIT_ROW_HEIGHT }}
+        style={{ height: COMMIT_ROW_HEIGHT, paddingLeft: 'var(--graph-width)' }}
         className={[
           'group flex w-full cursor-pointer items-center transition-colors',
           selected ? 'bg-blue/15 shadow-[inset_3px_0_var(--color-blue)]' : 'hover:bg-hover/50',
         ].join(' ')}
       >
-        {viewport && <GraphLaneSvg row={row} viewport={viewport} head={head} />}
-
         <div
-          className={['flex min-w-0 flex-1 items-center', viewport ? 'pl-3' : 'pl-4'].join(
-            ' ',
-          )}
+          className={[
+            'flex min-w-0 flex-1 items-center',
+            graph ? 'pl-3' : 'pl-4',
+          ].join(' ')}
         >
           {refs.length > 0 && (
             <div
@@ -224,4 +223,4 @@ export function CommitRow({
       )}
     </RevisionHandle>
   )
-}
+})

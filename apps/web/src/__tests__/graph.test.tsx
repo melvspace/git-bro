@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   COMMIT_ROW_HEIGHT,
   createGraphViewport,
-  GraphLaneSvg,
-} from '../features/history/GraphCanvasRow'
+  CommitGraph,
+} from '../features/history/CommitGraph'
 
 function commit(id: string, parents: string[]): Commit {
   return { id, parents, subject: id, date: '2026-12-30', author: 'Ava' }
@@ -27,51 +27,47 @@ describe('Commit graph edges', () => {
   it('fits the HEAD ring and merge markers inside compact rows', () => {
     const viewport = createGraphViewport(graph, 0)
     const { container } = render(
-      <>
-        <GraphLaneSvg row={rows[0]!} viewport={viewport} head />
-        <GraphLaneSvg row={{ ...rows[1]!, merge: true }} viewport={viewport} head={false} />
-      </>,
+      <CommitGraph
+        rows={[rows[0]!, { ...rows[1]!, merge: true }]}
+        first={0}
+        end={2}
+        viewport={viewport}
+        head="tip"
+      />,
     )
-    const [head, merge] = container.querySelectorAll('svg')
-    const ring = head!.querySelector('circle[stroke]')!
+    const svg = container.querySelector('svg')!
+    const head = container.querySelector('[data-marker="tip"]')!
+    const merge = container.querySelector('[data-marker="base"]')!
+    const ring = head.querySelector('circle[stroke]')!
     const stroke = Number(ring.getAttribute('stroke-width'))
     const outer = Number(ring.getAttribute('r')) + stroke / 2
 
     expect(COMMIT_ROW_HEIGHT).toBe(28)
-    expect(head!.getAttribute('height')).toBe(String(COMMIT_ROW_HEIGHT))
-    expect(Number(ring.getAttribute('cy'))).toBe(COMMIT_ROW_HEIGHT / 2)
-    expect(outer).toBeLessThan(COMMIT_ROW_HEIGHT / 2)
-    expect(head!.querySelector('text')).toBeTruthy()
-    expect(merge!.querySelector('text')).toBeNull()
-    expect(merge!.querySelector('circle')!.getAttribute('r')).toBe('5.2')
+    expect(svg.getAttribute('height')).toBe(String(2 * COMMIT_ROW_HEIGHT))
+    expect(outer).toBeLessThan(COMMIT_ROW_HEIGHT / 2 - 0.5 / graph.pixelRatio)
+    expect(head.querySelector('text')).toBeTruthy()
+    expect(merge.querySelector('text')).toBeNull()
+    expect(merge.querySelector('circle')!.getAttribute('r')).toBe('5.2')
   })
 
   it('fades straight tracks and overlapping bends together behind the markers', () => {
     const viewport = createGraphViewport(graph, 0)
     const { container } = render(
-      <>
-        {rows.map((row) => (
-          <GraphLaneSvg
-            key={row.commit.id}
-            row={row}
-            viewport={viewport}
-            head={row.commit.id === 'tip'}
-          />
-        ))}
-      </>,
+      <CommitGraph rows={rows} first={0} end={2} viewport={viewport} head="tip" />,
     )
+    const tracks = container.querySelector('svg > g')!
 
     expect(container.querySelector('path[d*="Q"]')).toBeTruthy()
     expect(viewport.trackMask).toContain('linear-gradient')
+    expect(tracks).toBeInstanceOf(SVGElement)
+    const { style } = tracks as SVGGElement
 
-    for (const svg of container.querySelectorAll('svg')) {
-      const tracks = svg.querySelector('g')!
-
-      expect(tracks.style.maskImage).toBe(viewport.trackMask)
-      expect(tracks.style.maskOrigin).toBe('view-box')
-      expect(tracks.querySelector('circle, text, [stroke-opacity]')).toBeNull()
-      expect(tracks.querySelectorAll('path')).toHaveLength(6)
-    }
+    expect(style.maskImage).toBe(viewport.trackMask)
+    expect(style.maskOrigin).toBe('view-box')
+    expect(tracks.querySelector('circle, text, [stroke-opacity]')).toBeNull()
+    expect(tracks.querySelectorAll('path')).toHaveLength(6)
+    expect(container.querySelectorAll('svg [data-marker]')).toHaveLength(2)
+    expect(container.querySelectorAll('svg [style*="mask-image"]')).toHaveLength(1)
   })
 
   it('keeps the last track and its bend aligned with a newly pinned marker', () => {
@@ -82,17 +78,117 @@ describe('Commit graph edges', () => {
     )
     const viewport = createGraphViewport(narrow, 0)
     const { container } = render(
-      <>
-        <GraphLaneSvg row={rows[0]!} viewport={viewport} head={false} />
-        <GraphLaneSvg row={rows[1]!} viewport={viewport} head={false} />
-      </>,
+      <CommitGraph rows={rows} first={0} end={2} viewport={viewport} head={null} />,
     )
-    const marker = container.querySelector('circle')!.getAttribute('cx')
-    const [tip, base] = container.querySelectorAll('svg')
+    const marker = narrow.width - narrow.gutter / 2
+    const node = container.querySelector('[data-marker="tip"]')!
+    const track = container.querySelector(`path[d^="M ${marker} "]`)!
 
-    expect(Number(marker)).toBe(narrow.width - narrow.gutter / 2)
-    expect(tip!.querySelector(`path[d^="M ${marker} "]`)).toBeTruthy()
-    expect(base!.querySelector(`path[d*="Q ${marker} "]`)).toBeTruthy()
+    expect(node.getAttribute('transform')).toBe(`translate(${marker} 14)`)
+    expect(track.getAttribute('d')).toContain(`Q ${marker} `)
+  })
+
+  it('pins at the divider without remounting or cutting through stationary circles', () => {
+    const renderWidth = (preferredWidth: number) => {
+      const geometry = computeGraphGeometry(
+        6,
+        500,
+        { preferredWidth },
+      )
+
+      return (
+        <CommitGraph
+          rows={rows}
+          first={0}
+          end={2}
+          viewport={createGraphViewport(geometry, 0)}
+          head="tip"
+        />
+      )
+    }
+
+    const { container, rerender } = render(renderWidth(180))
+    const original = container.querySelector('[data-marker="tip"]')!
+    const layer = original.closest('svg')!.parentElement!
+    rerender(renderWidth(170))
+    const pinned = container.querySelectorAll('[data-marker="tip"]')
+
+    expect(pinned).toHaveLength(1)
+    expect(pinned[0]).not.toBe(original)
+    expect(layer.contains(original)).toBe(true)
+    expect(layer.style.width).toBe('146px')
+
+    rerender(renderWidth(180))
+    expect(container.querySelector('[data-marker="tip"]')).toBe(original)
+  })
+
+  it('draws a continuous, pixel-aligned track across a virtual window at fractional zoom', () => {
+    const history = layoutGraph(
+      Array.from({ length: 60 }, (_, i) => commit(String(i), [String(i + 1)])),
+      ['pending', '0'],
+    )
+    const pixelRatio = 1.3
+    const geometry = computeGraphGeometry(
+      10,
+      770,
+      { pixelRatio, preferredWidth: 186.4 },
+    )
+    const { container } = render(
+      <CommitGraph
+        rows={history}
+        first={11}
+        end={30}
+        viewport={createGraphViewport(geometry, 2.45)}
+        head={null}
+      />,
+    )
+    const tracks = container.querySelector('svg > g')!
+    const stroke = Number(tracks.getAttribute('stroke-width')) * pixelRatio
+    const paths = tracks.querySelectorAll('path')
+
+    expect(paths).toHaveLength(2)
+    expect(stroke).toBeCloseTo(Math.round(stroke))
+
+    for (const path of paths) {
+      const d = path.getAttribute('d')!
+      const leftEdge = Number(d.split(' ')[1]) * pixelRatio - stroke / 2
+
+      expect(d).toMatch(/^M [0-9.]+ -1 V 533$/)
+      expect(leftEdge).toBeCloseTo(Math.round(leftEdge))
+    }
+  })
+
+  it('moves a marker by exactly one physical pixel on each fractional pan step', () => {
+    const pixelRatio = Math.fround(1.3)
+    const geometry = computeGraphGeometry(
+      12,
+      840,
+      { pixelRatio, preferredWidth: 250 },
+    )
+    const frame = (pixels: number) => (
+      <CommitGraph
+        rows={rows}
+        first={0}
+        end={2}
+        viewport={createGraphViewport(geometry, Math.fround(pixels / pixelRatio))}
+        head={null}
+      />
+    )
+    const { container, rerender } = render(frame(0))
+    const marker = container.querySelector('[data-marker="tip"]')!
+
+    const position = () => {
+      const transform = marker.getAttribute('transform')!
+
+      return Number(transform.slice(10).split(' ')[0]) * pixelRatio
+    }
+
+    const initial = position()
+
+    for (let step = 1; step <= 50; step++) {
+      rerender(frame(step))
+      expect(position()).toBeCloseTo(initial - step, 5)
+    }
   })
 
   it('only fades the edges with more history lanes beyond them', () => {
