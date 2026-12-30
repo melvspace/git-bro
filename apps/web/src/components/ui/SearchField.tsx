@@ -29,8 +29,11 @@ export function SearchField({
   }
 
   return (
-    <div className="group/search flex h-[38px] shrink-0 items-center gap-2 bg-panel px-3 focus-within:bg-raised focus-within:inset-ring focus-within:inset-ring-blue">
-      <Icon size={15} className="shrink-0 text-muted group-focus-within/search:text-blue" />
+    <div className="group/search flex h-[38px] shrink-0 items-center gap-2 bg-panel px-3 has-[input:focus]:bg-raised has-[input:focus]:inset-ring has-[input:focus]:inset-ring-blue">
+      <Icon
+        size={15}
+        className="shrink-0 text-muted group-has-[input:focus]/search:text-blue"
+      />
       <input
         ref={ref}
         type="text"
@@ -58,7 +61,10 @@ export function SearchField({
           <X size={14} />
         </button>
       ) : shortcut ? (
-        <kbd aria-hidden="true" className="shortcut group-focus-within/search:hidden">
+        <kbd
+          aria-hidden="true"
+          className="shortcut group-has-[input:focus]/search:hidden"
+        >
           {shortcut}
         </kbd>
       ) : null}
