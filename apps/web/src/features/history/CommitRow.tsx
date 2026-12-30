@@ -19,7 +19,7 @@ export function CommitRow({
   viewport,
   selected,
   focusable,
-  refWidth,
+  wideRefs,
   showAuthor,
   showDate,
   onSelect,
@@ -34,7 +34,7 @@ export function CommitRow({
   viewport: GraphViewport | null
   selected: boolean
   focusable: boolean
-  refWidth: number
+  wideRefs: boolean
   showAuthor: boolean
   showDate: boolean
   onSelect: (row: GraphRow) => void
@@ -44,11 +44,65 @@ export function CommitRow({
   onDrop: RevisionDropHandler
 }) {
   const { commit } = row
-  const visibleRefCount = Math.min(refWidth >= 245 ? 2 : 1, refs.length)
-  const overflowCount = refs.length - visibleRefCount
   const head = commit.id === repo.head
   const subject = commit.subject || '(no commit message)'
   const info = `${commit.author} · ${commit.date} · ${commit.id.slice(0, 8)}`
+  const countWidth = String(refs.length - 1).length + 1
+
+  const badge = (refName: string) => {
+    if (!repo.refs[refName]) return null
+
+    const point = refRevision(repo, refName)
+
+    return (
+      <RevisionHandle
+        key={refName}
+        repoRoot={repo.root}
+        revision={point}
+        onDrop={onDrop}
+        className="min-w-0"
+      >
+        <div
+          title={point.label}
+          className="flex min-w-0"
+          onClick={(e) => {
+            e.stopPropagation()
+            onSelect(row)
+          }}
+          onDoubleClick={(e) => {
+            e.stopPropagation()
+
+            if (!point.tag) onBranch(refName)
+          }}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            onRefMenu(refName, { x: e.clientX, y: e.clientY })
+          }}
+        >
+          <LabelChip
+            label={point.label}
+            icon={revisionIcon(point)}
+            color={revisionColor(point)}
+            maxWidth={180}
+          />
+        </div>
+      </RevisionHandle>
+    )
+  }
+
+  const more = (start: number) => {
+    if (refs.length <= start) return null
+
+    return (
+      <span
+        title={refs.slice(start).join('\n')}
+        className="col-start-1 row-start-1 shrink-0 justify-self-start rounded bg-raised px-1 font-mono text-[11px] text-silver"
+      >
+        +{refs.length - start}
+      </span>
+    )
+  }
 
   return (
     <RevisionHandle
@@ -88,56 +142,26 @@ export function CommitRow({
         >
           {refs.length > 0 && (
             <div
-              style={{ maxWidth: refWidth }}
+              style={{ maxWidth: 'var(--ref-width)' }}
               className="mr-2 flex shrink-0 items-center gap-1 overflow-hidden"
             >
-              {refs.slice(0, visibleRefCount).map((refName) => {
-                if (!repo.refs[refName]) return null
-
-                const point = refRevision(repo, refName)
-
-                return (
-                  <RevisionHandle
-                    key={refName}
-                    repoRoot={repo.root}
-                    revision={point}
-                    onDrop={onDrop}
-                    className="min-w-0"
-                  >
-                    <div
-                      title={point.label}
-                      className="flex min-w-0"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        onSelect(row)
-                      }}
-                      onDoubleClick={(e) => {
-                        e.stopPropagation()
-                        if (!point.tag) onBranch(refName)
-                      }}
-                      onContextMenu={(e) => {
-                        e.preventDefault()
-                        e.stopPropagation()
-                        onRefMenu(refName, { x: e.clientX, y: e.clientY })
-                      }}
-                    >
-                      <LabelChip
-                        label={point.label}
-                        icon={revisionIcon(point)}
-                        color={revisionColor(point)}
-                        maxWidth={180}
-                      />
-                    </div>
-                  </RevisionHandle>
-                )
-              })}
-              {overflowCount > 0 && (
-                <span
-                  title={refs.slice(visibleRefCount).join('\n')}
-                  className="shrink-0 rounded bg-raised px-1 font-mono text-[11px] text-silver"
+              {badge(refs[0]!)}
+              {/* Share one shrinking slot so the subject stays put when +N replaces a badge. */}
+              {refs.length > 1 && (
+                <div
+                  className="grid shrink-0 items-center overflow-hidden font-mono text-[11px]"
+                  style={{
+                    maxWidth: `max(${countWidth}ch + 8px, var(--ref-width) - 184px)`,
+                  }}
                 >
-                  +{overflowCount}
-                </span>
+                  <div
+                    className={`col-start-1 row-start-1 flex min-w-0 items-center gap-1 font-sans ${wideRefs ? '' : 'invisible'}`}
+                  >
+                    {badge(refs[1]!)}
+                    {more(2)}
+                  </div>
+                  {!wideRefs && more(1)}
+                </div>
               )}
             </div>
           )}

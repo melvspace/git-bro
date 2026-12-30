@@ -25,6 +25,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
 } from 'react'
 import { shortcutLabel } from '../../api/bridge'
 import { SearchField } from '../../components/ui/SearchField'
@@ -281,10 +282,14 @@ export const HistoryPanel = forwardRef<
     setGraphOffset(hScrollRef.current.scrollLeft)
   }
 
-  const contentWidth = containerWidth - (geometry?.titleStart ?? 12)
+  const contentWidth = Math.round(containerWidth - (geometry?.titleStart ?? 12))
   const showAuthor = contentWidth >= GRAPH_AUTHOR_THRESHOLD
   const showDate = contentWidth >= 340
-  const messageWidth = contentWidth - (showAuthor ? 110 : 0) - (showDate ? 84 : 0) - 24
+
+  // Reserve metadata progressively so crossing a breakpoint never widens the badges.
+  const authorWidth = Math.max(0, Math.min(110, contentWidth - 350))
+  const dateWidth = Math.max(0, Math.min(84, contentWidth - 256))
+  const messageWidth = contentWidth - authorWidth - dateWidth - 24
   const refWidth = Math.max(50, Math.min(352, messageWidth * 0.46))
   const items = virtualizer.getVirtualItems()
   const selectedItem = items.find(
@@ -435,10 +440,11 @@ export const HistoryPanel = forwardRef<
             >
               <div
                 style={{
+                  '--ref-width': refWidth + 'px',
                   height: virtualizer.getTotalSize(),
                   position: 'relative',
                   width: '100%',
-                }}
+                } as CSSProperties}
               >
                 {items.map((vRow) => {
                   const isLoadMore = vRow.index === rows.length
@@ -474,7 +480,7 @@ export const HistoryPanel = forwardRef<
                           viewport={viewport}
                           selected={vRow.index === selectedIndex}
                           focusable={vRow.index === focusIndex}
-                          refWidth={refWidth}
+                          wideRefs={refWidth >= 245}
                           showAuthor={showAuthor}
                           showDate={showDate}
                           onSelect={handleSelectRow}
