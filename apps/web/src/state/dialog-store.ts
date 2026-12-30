@@ -1,39 +1,28 @@
 import { create } from 'zustand'
 
-export interface PromptOptions {
+interface Confirmation {
   readonly title: string
-  readonly field?: string
-  readonly description?: string
-  readonly initialValue?: string
-  readonly confirm?: string
-}
-
-interface ActivePrompt extends PromptOptions {
-  readonly resolve: (value: string | null) => void
+  readonly description: string
+  readonly confirm: string
 }
 
 interface DialogState {
-  prompt: ActivePrompt | null
-  openPrompt: (options: PromptOptions) => Promise<string | null>
-  finishPrompt: (value: string | null) => void
+  pending: (Confirmation & { resolve: (confirmed: boolean) => void }) | null
+  finish: (confirmed: boolean) => void
 }
 
 export const useDialogStore = create<DialogState>((set, get) => ({
-  prompt: null,
-  openPrompt: (options) =>
-    new Promise<string | null>((resolve) => {
-      const existing = get().prompt
-      if (existing) existing.resolve(null)
-      set({ prompt: { ...options, resolve } })
-    }),
-  finishPrompt: (value) => {
-    const active = get().prompt
-    if (!active) return
-    set({ prompt: null })
-    active.resolve(value)
+  pending: null,
+  finish: (confirmed) => {
+    const { pending } = get()
+    set({ pending: null })
+    pending?.resolve(confirmed)
   },
 }))
 
-export function promptUser(options: PromptOptions): Promise<string | null> {
-  return useDialogStore.getState().openPrompt(options)
+export function confirmAction(options: Confirmation) {
+  return new Promise<boolean>((resolve) => {
+    useDialogStore.getState().pending?.resolve(false)
+    useDialogStore.setState({ pending: { ...options, resolve } })
+  })
 }

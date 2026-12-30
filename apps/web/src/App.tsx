@@ -5,7 +5,7 @@ import { getDesktopBridge, isMacPlatform, loadBootstrap } from './api/bridge'
 import { api } from './api/client'
 import { ContextMenuHost } from './components/ui/ContextMenuHost'
 import { TextAction } from './components/ui/InlineAction'
-import { PromptDialogHost } from './components/ui/PromptDialogHost'
+import { ConfirmationDialog } from './components/ui/ConfirmationDialog'
 import { StatusMessage } from './components/ui/StatusMessage'
 import { HomeView } from './features/shell/HomeView'
 import { RepositoryDropOverlay } from './features/shell/RepositoryDropOverlay'
@@ -253,7 +253,7 @@ export function App() {
       </main>
 
       <ContextMenuHost />
-      <PromptDialogHost />
+      <ConfirmationDialog />
       <StatusMessage>
         {active && snapshots[active] && (
           <WorkspaceStatusBar path={active} repo={snapshots[active]} />

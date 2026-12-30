@@ -1,7 +1,7 @@
 import type { Change, ConflictSession, Resolution } from '@git3/contracts'
 import { useCallback, useState } from 'react'
 import { api } from '../../api/client'
-import { promptUser } from '../../state/dialog-store'
+import { confirmAction } from '../../state/dialog-store'
 import { notify } from '../../state/toast-store'
 
 export type CenterViewState =
@@ -38,12 +38,12 @@ export function useCenterViewer({
       try {
         const session = await api.readConflict(repoPath, change)
         if (!session) {
-          const answer = await promptUser({
+          const answer = await confirmAction({
             title: 'Stage the current resolution?',
             description: `No editable text conflict was found in ${change.path}. Check the file or deletion in your editor before staging.`,
             confirm: 'Stage resolution',
           })
-          if (answer !== null) {
+          if (answer) {
             await perform(async () => {
               await api.stageFiles(repoPath, [change])
             })
@@ -67,12 +67,12 @@ export function useCenterViewer({
       }
       const verb = files[0]!.staged ? 'Unstage' : 'Stage'
       if (files.length > 100) {
-        const answer = await promptUser({
+        const answer = await confirmAction({
           title: `${verb} ${files.length} files?`,
           description: repoPath,
           confirm: verb,
         })
-        if (answer === null) return
+        if (!answer) return
       }
       await perform(async () => {
         await api.stageFiles(repoPath, files)

@@ -9,7 +9,7 @@ import {
 } from '@git3/contracts'
 import { useCallback, useState } from 'react'
 import { api } from '../../api/client'
-import { promptUser } from '../../state/dialog-store'
+import { confirmAction } from '../../state/dialog-store'
 import { notify } from '../../state/toast-store'
 import { openRevisionDropMenu } from './git-menus'
 import type { PushPlan } from './PushForm'
@@ -163,13 +163,13 @@ export function useBranchActions({
         `git ${action.command.join(' ')}`,
       ]
 
-      const confirmed = await promptUser({
+      const confirmed = await confirmAction({
         title: `${action.title}?`,
         description: descriptionLines.join('\n'),
         confirm: action.title.split(' ')[0] ?? 'Continue',
       })
 
-      if (confirmed === null) return
+      if (!confirmed) return
 
       await perform(async () => {
         let owner: Worktree | null = null
