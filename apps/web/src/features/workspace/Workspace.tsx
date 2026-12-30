@@ -17,8 +17,6 @@ import { ChangesSidebar } from '../changes/ChangesSidebar'
 import { ConflictPane } from '../conflict/ConflictPane'
 import { CommitDetailsPanel } from '../details/CommitDetailsPanel'
 import { ComparisonPanel } from '../details/ComparisonPanel'
-import { PushDialog } from '../dialogs/PushDialog'
-import { TrackingBranchModal } from '../dialogs/TrackingBranchModal'
 import { DiffPane } from '../diff/DiffPane'
 import { HistoryPanel, type HistoryPanelHandle } from '../history/HistoryPanel'
 import { ReferencePanel } from '../refs/ReferencePanel'
@@ -31,6 +29,7 @@ import {
 } from './git-menus'
 import { useBranchActions } from './useBranchActions'
 import { useCenterViewer } from './useCenterViewer'
+import { WorkspaceActionBar } from './WorkspaceActionBar'
 import { COMPACT_PANELS_WIDTH, SINGLE_PANE_WIDTH, WorkspacePanels } from './WorkspacePanels'
 import { WorkspaceToolbar } from './WorkspaceToolbar'
 
@@ -191,6 +190,7 @@ export function Workspace({
     perform,
     onClearSelection: clearSelection,
     onResetCommitForm: resetCommitForm,
+    onShowAction: dismissOverlay,
     onEnsureDetailsVisible: showFileList,
     onStartCompare: startCompare,
     onOpenWorktree,
@@ -223,7 +223,10 @@ export function Workspace({
       execute: branchActions.execute,
       runAction: branchActions.runAction,
       named: branchActions.named,
-      openPush: (source, remote) => branchActions.setPushDialog({ source, remote }),
+      openPush: (source, remote) => branchActions.showAction(
+        { kind: 'push', source, remote },
+      ),
+      renameBranch: (name) => branchActions.showAction({ kind: 'rename', name }),
       showRefHistory: (refName) => {
         setOverlay(false)
         setSingleDetails(false)
@@ -315,32 +318,49 @@ export function Workspace({
       <h1 className="sr-only">
         {basename(path)} · {repo.branch}
       </h1>
-      <WorkspaceToolbar
-        repo={repo}
-        width={panelWidth}
-        refsOpen={refsOpen}
-        changesSelected={rightMode.kind === 'changes'}
-        detailsKind={rightMode.kind}
-        centerOpen={Boolean(viewer.centerView)}
-        showDetails={showDetails}
-        onToggleRefs={toggleRefs}
-        onFetch={() => void branchActions.execute(['fetch', '--all'])}
-        onPull={() => void branchActions.execute(['pull', '--ff-only'])}
-        onPush={(source) => branchActions.setPushDialog({ source })}
-        onNewBranch={() => void branchActions.named('branch')}
-        onNewTag={() => void branchActions.named('tag')}
-        onStash={() => void branchActions.execute(['stash', 'push', '-u'])}
-        onNameStash={() => void branchActions.stashChanges()}
-        onShowGraph={handleShowGraph}
-        onShowChanges={() => pickCommit(null)}
-        onRefresh={refresh}
-        onToggleDetails={() => {
-          setOverlay(false)
+      {branchActions.action ? (
+        <WorkspaceActionBar
+          repo={repo}
+          action={branchActions.action}
+          onClose={branchActions.closeAction}
+          onExecute={(args) => {
+            void branchActions.execute(args, { finishAction: true })
+          }}
+          onSwitch={(ref) => void branchActions.switchLocalBranch(ref)}
+          onWorktree={(wt) => {
+            branchActions.closeAction()
+            void branchActions.navigateWorktree(wt)
+          }}
+          onPush={(plan) => void branchActions.confirmPush(plan)}
+        />
+      ) : (
+        <WorkspaceToolbar
+          repo={repo}
+          width={panelWidth}
+          refsOpen={refsOpen}
+          changesSelected={rightMode.kind === 'changes'}
+          detailsKind={rightMode.kind}
+          centerOpen={Boolean(viewer.centerView)}
+          showDetails={showDetails}
+          onToggleRefs={toggleRefs}
+          onFetch={() => void branchActions.execute(['fetch', '--all'])}
+          onPull={() => void branchActions.execute(['pull', '--ff-only'])}
+          onPush={(source) => branchActions.showAction({ kind: 'push', source })}
+          onNewBranch={() => void branchActions.named('branch')}
+          onNewTag={() => void branchActions.named('tag')}
+          onStash={() => void branchActions.execute(['stash', 'push', '-u'])}
+          onNameStash={() => branchActions.showAction({ kind: 'stash' })}
+          onShowGraph={handleShowGraph}
+          onShowChanges={() => pickCommit(null)}
+          onRefresh={refresh}
+          onToggleDetails={() => {
+            setOverlay(false)
 
-          if (singlePane) setSingleDetails((v) => !v)
-          else setWideDetails((v) => !v)
-        }}
-      />
+            if (singlePane) setSingleDetails((v) => !v)
+            else setWideDetails((v) => !v)
+          }}
+        />
+      )}
 
       <ProgressLine active={busy || loading} label={busy ? 'Running Git' : 'Refreshing'} />
       {error && (
@@ -397,7 +417,7 @@ export function Workspace({
             onDrop={branchActions.handleRevisionDrop}
             onPublish={(source, remote) => {
               setOverlay(false)
-              branchActions.setPushDialog({ source, remote })
+              branchActions.showAction({ kind: 'push', source, remote })
             }}
           />
         }
@@ -517,27 +537,6 @@ export function Workspace({
           )
         }
       />
-
-      {branchActions.pushDialog && (
-        <PushDialog
-          repo={repo}
-          source={branchActions.pushDialog.source}
-          initialRemote={branchActions.pushDialog.remote}
-          onClose={() => branchActions.setPushDialog(null)}
-          onConfirm={(plan) => void branchActions.confirmPush(plan)}
-        />
-      )}
-
-      {branchActions.trackingBranches && (
-        <TrackingBranchModal
-          branches={branchActions.trackingBranches}
-          onClose={() => branchActions.setTrackingBranches(null)}
-          onSelect={(localRef) => {
-            branchActions.setTrackingBranches(null)
-            void branchActions.switchLocalBranch(localRef)
-          }}
-        />
-      )}
     </div>
   )
 }

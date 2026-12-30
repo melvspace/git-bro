@@ -26,7 +26,6 @@ import {
   Trash2,
   Undo2,
 } from 'lucide-react'
-import { promptUser } from '../../state/dialog-store'
 import { openContextMenu, type MenuActionItem } from '../../state/menu-store'
 import { THEME_COLORS } from '../../utils/colors'
 import { copyWithNotice } from '../../utils/paths'
@@ -40,7 +39,8 @@ import {
 export interface GitMenuCallbacks {
   readonly execute: (args: readonly string[]) => Promise<void>
   readonly runAction: (action: RevisionAction) => Promise<void>
-  readonly named: (kind: 'branch' | 'tag', id?: string) => Promise<void>
+  readonly named: (kind: 'branch' | 'tag', id?: string) => void
+  readonly renameBranch: (name: string) => void
   readonly openPush: (source: Revision, remote?: string) => void
   readonly showRefHistory: (ref: string) => void
   readonly activateBranch: (ref: string) => Promise<void>
@@ -152,14 +152,7 @@ export function openReferenceMenu(
     actions.push({
       label: 'Rename branch…',
       icon: Pencil,
-      onSelect: () => {
-        void (async () => {
-          const next = await promptUser({ title: `Rename ${name}`, field: 'New name' })
-          if (next) {
-            await callbacks.execute(['branch', '-m', '--', name, next])
-          }
-        })()
-      },
+      onSelect: () => callbacks.renameBranch(name),
     })
   }
 

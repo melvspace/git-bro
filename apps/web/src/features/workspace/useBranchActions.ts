@@ -11,13 +11,9 @@ import { useCallback, useState } from 'react'
 import { api } from '../../api/client'
 import { promptUser } from '../../state/dialog-store'
 import { notify } from '../../state/toast-store'
-import type { PushPlan } from '../dialogs/PushDialog'
 import { openRevisionDropMenu } from './git-menus'
-
-export interface PushDialogState {
-  readonly source: Revision
-  readonly remote?: string
-}
+import type { PushPlan } from './PushForm'
+import type { WorkspaceAction } from './WorkspaceActionBar'
 
 export function useBranchActions({
   repoPath,
@@ -26,6 +22,7 @@ export function useBranchActions({
   perform,
   onClearSelection,
   onResetCommitForm,
+  onShowAction,
   onEnsureDetailsVisible,
   onStartCompare,
   onOpenWorktree,
@@ -36,19 +33,30 @@ export function useBranchActions({
   perform: (task: () => Promise<void>) => Promise<void>
   onClearSelection: () => void
   onResetCommitForm: () => void
+  onShowAction: () => void
   onEnsureDetailsVisible: () => void
   onStartCompare: (action: RevisionAction) => void
   onOpenWorktree: (wt: Worktree) => Promise<void>
 }) {
-  const [pushDialog, setPushDialog] = useState<PushDialogState | null>(null)
-  const [trackingBranches, setTrackingBranches] = useState<string[] | null>(null)
+  const [action, setAction] = useState<WorkspaceAction | null>(null)
+
+  const showAction = useCallback(
+    (next: WorkspaceAction) => {
+      onShowAction()
+      setAction(next)
+    },
+    [onShowAction],
+  )
 
   const execute = useCallback(
-    async (args: readonly string[], options?: { reset?: boolean }) => {
+    async (args: readonly string[], options?: { reset?: boolean; finishAction?: boolean }) => {
       await perform(async () => {
         const output = await api.executeGit(repoPath, args)
+
+        if (options?.finishAction) setAction(null)
         if (options?.reset) onResetCommitForm()
-        onClearSelection()
+        if (args[0] !== 'fetch' && args[0] !== 'tag') onClearSelection()
+
         const firstLine = output.trim().split('\n')[0]
         notify(firstLine || `Git ${args[0] ?? 'command'} completed`)
       })
@@ -57,26 +65,9 @@ export function useBranchActions({
   )
 
   const named = useCallback(
-    async (kind: 'branch' | 'tag', id?: string) => {
-      const name = await promptUser({ title: `New ${kind}`, field: 'Name', confirm: 'Create' })
-      if (!name) return
-      await execute([
-        ...(kind === 'branch' ? ['switch', '-c'] : ['tag', '--']),
-        name,
-        ...(id ? [id] : []),
-      ])
-    },
-    [execute],
+    (kind: 'branch' | 'tag', start?: string) => showAction({ kind, start }),
+    [showAction],
   )
-
-  const stashChanges = useCallback(async () => {
-    const text = await promptUser({
-      title: 'Stash changes including untracked files',
-      field: 'Description',
-      confirm: 'Stash',
-    })
-    if (text) await execute(['stash', 'push', '-u', '-m', text])
-  }, [execute])
 
   const navigateWorktree = useCallback(
     async (wt: Worktree) => {
@@ -101,26 +92,17 @@ export function useBranchActions({
     [repoPath, onClearSelection, onOpenWorktree],
   )
 
-  const offerWorktree = useCallback(
-    async (owner: Worktree) => {
-      const open = await promptUser({
-        title: `Open the ${owner.label} worktree?`,
-        description: `This branch is checked out at ${owner.path}. Open it to review and run the operation there.`,
-        confirm: 'Open worktree',
-      })
-      if (open !== null) await navigateWorktree(owner)
-    },
-    [navigateWorktree],
-  )
-
   const switchLocalBranch = useCallback(
     async (localRef: string) => {
       await perform(async () => {
         const owner = await api.switchOrLocate(repoPath, localRef)
+        setAction(null)
+
         if (owner) {
           await navigateWorktree(owner)
           return
         }
+
         onClearSelection()
         notify(`Switched to ${localRef.replace(/^refs\/heads\//, '')}`)
       })
@@ -144,23 +126,18 @@ export function useBranchActions({
           return
         }
         const suggested = refName.slice(`refs/remotes/${remote}/`.length)
-        const name = await promptUser({
-          title: `Track ${remote}/${suggested}`,
-          field: 'Local branch name',
-          initialValue: suggested,
-          confirm: 'Create and switch',
-        })
-        if (name) await execute(['switch', '--track', '-c', name, refName])
+        showAction({ kind: 'track', ref: refName, suggested })
+
         return
       }
 
       if (tracked.length === 1) {
         await switchLocalBranch(tracked[0]!)
       } else {
-        setTrackingBranches(tracked)
+        showAction({ kind: 'choose', branches: tracked })
       }
     },
-    [busy, repo, switchLocalBranch, execute],
+    [busy, repo, switchLocalBranch, showAction],
   )
 
   const runAction = useCallback(
@@ -174,7 +151,7 @@ export function useBranchActions({
       if (action.switches && action.checkout) {
         const owner = findWorktreeForRef(repo, `refs/heads/${action.checkout}`)
         if (owner) {
-          await offerWorktree(owner)
+          showAction({ kind: 'worktree', owner })
           return
         }
       }
@@ -191,6 +168,7 @@ export function useBranchActions({
         description: descriptionLines.join('\n'),
         confirm: action.title.split(' ')[0] ?? 'Continue',
       })
+
       if (confirmed === null) return
 
       await perform(async () => {
@@ -217,13 +195,13 @@ export function useBranchActions({
         }
 
         if (owner) {
-          await offerWorktree(owner)
+          showAction({ kind: 'worktree', owner })
           return
         }
         notify(`${action.title} completed`)
       })
     },
-    [repo, offerWorktree, perform, onClearSelection, onEnsureDetailsVisible, onStartCompare],
+    [repo, showAction, perform, onClearSelection, onEnsureDetailsVisible, onStartCompare],
   )
 
   const handleRevisionDrop = useCallback(
@@ -246,8 +224,8 @@ export function useBranchActions({
 
   const confirmPush = useCallback(
     async (plan: PushPlan) => {
-      setPushDialog(null)
       if (!plan.source.ref) return
+
       await perform(async () => {
         await api.pushBranch({
           root: repoPath,
@@ -257,6 +235,7 @@ export function useBranchActions({
           branch: plan.branch,
           track: plan.track,
         })
+        setAction(null)
         notify(`Pushed to ${plan.remote}/${plan.branch}`)
       })
     },
@@ -264,13 +243,11 @@ export function useBranchActions({
   )
 
   return {
-    pushDialog,
-    setPushDialog,
-    trackingBranches,
-    setTrackingBranches,
+    action,
+    showAction,
+    closeAction: () => setAction(null),
     execute,
     named,
-    stashChanges,
     navigateWorktree,
     switchLocalBranch,
     activateBranch,
