@@ -4,21 +4,17 @@ import {
   type ConflictSession,
   type Resolution,
 } from '@git3/contracts'
-import {
-  ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
-  Circle,
-  CircleCheck,
-  Combine,
-  Eye,
-  Pencil,
-  X,
-} from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Check, Eye, Pencil, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useViewerShortcuts } from '../../components/ui/useViewerShortcuts'
 
 const CONTEXT_LINES = 4
 const CONFLICT_SPLIT_MIN_WIDTH = 640
+const resolutions: readonly { choice: Resolution; label: string; key: string }[] = [
+  { choice: 'current', label: 'Keep current', key: '1' },
+  { choice: 'both', label: 'Keep both', key: '2' },
+  { choice: 'incoming', label: 'Keep incoming', key: '3' },
+]
 
 function splitContentLines(text: string): string[] {
   if (text.length === 0) return []
@@ -55,21 +51,33 @@ export function ConflictPane({
   const [index, setIndex] = useState(0)
   const [preview, setPreview] = useState(false)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = containerRef.current
+
     if (!el) return
+
     const update = () => {
       if (el.clientWidth > 0) setPaneWidth(el.clientWidth)
-    }
-    update()
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.contentRect.width > 0) setPaneWidth(entry.contentRect.width)
+
+      for (const body of el.querySelectorAll<HTMLElement>('[data-conflict-body]')) {
+        const scroller = body.parentElement
+
+        if (!scroller || scroller.clientHeight === 0) continue
+
+        const contextSpace = Math.max(
+          0,
+          (scroller.clientHeight - body.offsetHeight) / 2,
+        )
+        scroller.scrollTop = Math.max(0, body.offsetTop - contextSpace)
       }
-    })
+    }
+
+    update()
+    const observer = new ResizeObserver(update)
     observer.observe(el)
+
     return () => observer.disconnect()
-  }, [])
+  }, [index, preview, paneWidth])
 
   useEffect(() => {
     setChoices(Array.from({ length: session.blocks.length }, () => null))
@@ -77,16 +85,7 @@ export function ConflictPane({
     setPreview(false)
   }, [session.path, session.originalHash, session.blocks.length])
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
+  useViewerShortcuts(containerRef, onClose)
 
   const resolvedCount = choices.filter((c) => c !== null).length
   const ready = resolvedCount === blocks.length
@@ -97,17 +96,27 @@ export function ConflictPane({
     [session.text, currentBlock],
   )
 
-  const choose = (choice: Resolution) => {
-    const next = [...choices]
-    next[index] = choice
+  const choose = (choice: Resolution, allRemaining = false) => {
+    const next = choices.map((current, position) =>
+      allRemaining ? (current ?? choice) : position === index ? choice : current,
+    )
+
     setChoices(next)
-    const nextUnresolved = next.indexOf(null)
+    const following = next.indexOf(null, index + 1)
+    const nextUnresolved = following < 0 ? next.indexOf(null) : following
+
     if (nextUnresolved < 0) {
       setPreview(true)
     } else {
       setIndex(nextUnresolved)
     }
   }
+
+  useLayoutEffect(() => {
+    const editor = containerRef.current
+
+    if (editor && !editor.closest('[inert]')) editor.focus({ preventScroll: true })
+  }, [session.path, preview])
 
   const previewLines = useMemo(() => {
     if (!preview || !ready) return []
@@ -121,50 +130,48 @@ export function ConflictPane({
   const renderSide = (choice: 'current' | 'incoming') => {
     const isCurrent = choice === 'current'
     const active = choices[index] === choice || choices[index] === 'both'
-    const bodyLines = splitContentLines(isCurrent ? currentBlock.current : currentBlock.incoming)
+    const bodyLines = splitContentLines(
+      isCurrent ? currentBlock.current : currentBlock.incoming,
+    )
     const afterStartLine = currentBlock.line + Math.max(1, bodyLines.length)
 
     return (
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex h-9 shrink-0 items-center justify-between gap-2 bg-raised pl-3.5 pr-1.5">
-          <span
-            className={[
-              'truncate text-[13px] font-medium',
-              isCurrent ? 'text-blue' : 'text-green',
-            ].join(' ')}
-          >
+      <div className="flex min-h-[82px] min-w-0 flex-1 flex-col">
+        <div
+          className={[
+            'flex h-7 shrink-0 items-center gap-2 bg-raised px-3 text-[12px]',
+            isCurrent ? 'text-blue' : 'text-green',
+          ].join(' ')}
+        >
+          <span className="font-semibold">{isCurrent ? 'Current' : 'Incoming'}</span>
+          <span className="min-w-0 flex-1 truncate text-silver">
             {isCurrent ? currentBlock.left : currentBlock.right}
           </span>
-          <button
-            type="button"
-            onClick={() => choose(choice)}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-ink hover:bg-hover cursor-pointer"
-          >
-            {active ? (
-              <CircleCheck size={15} className="text-accent" />
-            ) : (
-              <Circle size={15} className="text-muted" />
-            )}
-            <span>{isCurrent ? 'Keep current' : 'Keep incoming'}</span>
-          </button>
+          {active && <Check size={14} className="shrink-0" />}
         </div>
 
-        <div className="min-h-0 flex-1 overflow-auto bg-base py-2 font-mono text-[12.5px] leading-[1.55] select-text">
+        <div
+          role="region"
+          aria-label={isCurrent ? 'Current version' : 'Incoming version'}
+          tabIndex={0}
+          className="relative min-h-0 flex-1 overflow-auto bg-base py-2 font-mono text-[12.5px] leading-[1.55] select-text"
+        >
           {context.beforeSlice.map((line, i) => (
-            <div key={`b-${i}`} className="flex px-3 text-muted/75">
+            <div key={`b-${i}`} className="flex px-3 text-muted">
               <span className="w-9 shrink-0 select-none pr-3 text-right tabular-nums">
                 {context.beforeStartLine + i}
               </span>
-              <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{line || ' '}</span>
+              <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">
+                {line || ' '}
+              </span>
             </div>
           ))}
 
           <div
+            data-conflict-body=""
             className={[
               'my-0.5 border-l-2 py-0.5',
-              isCurrent
-                ? 'border-l-blue bg-blue/10'
-                : 'border-l-green bg-green/10',
+              isCurrent ? 'border-l-blue bg-blue/10' : 'border-l-green bg-green/10',
             ].join(' ')}
           >
             {bodyLines.length === 0 ? (
@@ -189,11 +196,13 @@ export function ConflictPane({
           </div>
 
           {context.afterSlice.map((line, i) => (
-            <div key={`a-${i}`} className="flex px-3 text-muted/75">
+            <div key={`a-${i}`} className="flex px-3 text-muted">
               <span className="w-9 shrink-0 select-none pr-3 text-right tabular-nums">
                 {afterStartLine + i}
               </span>
-              <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{line || ' '}</span>
+              <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">
+                {line || ' '}
+              </span>
             </div>
           ))}
         </div>
@@ -204,13 +213,28 @@ export function ConflictPane({
   const sideBySide = paneWidth >= CONFLICT_SPLIT_MIN_WIDTH
 
   return (
-    <section ref={containerRef} className="flex h-full min-w-0 flex-1 flex-col bg-base">
-      <div className="flex h-9 shrink-0 items-center gap-1.5 bg-panel px-2">
+    <section
+      ref={containerRef}
+      aria-label="Conflict editor"
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (preview || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
+
+        const resolution = resolutions.find((item) => item.key === event.key)
+
+        if (!resolution) return
+
+        event.preventDefault()
+        choose(resolution.choice)
+      }}
+      className="flex h-full min-w-0 flex-1 flex-col overflow-y-auto bg-base outline-none"
+    >
+      <div className="flex h-[38px] shrink-0 items-center gap-1 bg-panel px-2">
         <button
           type="button"
           title={`Back to ${backLabel.toLowerCase()} (Esc)`}
           onClick={onClose}
-          className="inline-flex h-7 shrink-0 items-center gap-1 rounded px-2 text-[12px] font-medium text-muted hover:bg-hover hover:text-ink cursor-pointer"
+          className="button-plain h-7 gap-1 px-2 text-[12px] text-silver"
         >
           <ArrowLeft size={14} />
           <span>{backLabel}</span>
@@ -220,16 +244,16 @@ export function ConflictPane({
 
         <span
           title={session.path}
-          className="min-w-0 flex-1 truncate px-1 font-mono text-[12px] font-medium text-ink"
+          className="min-w-0 flex-1 truncate px-1 text-left font-mono text-[12px] font-medium text-ink [direction:rtl]"
         >
-          {session.path}
+          <bdi>{session.path}</bdi>
         </span>
 
         {ready && (
           <button
             type="button"
             onClick={() => setPreview((p) => !p)}
-            className="inline-flex h-7 items-center gap-1.5 rounded px-2 text-[12px] font-medium text-ink hover:bg-hover cursor-pointer"
+            className="button-plain h-7 px-2 text-[12px]"
           >
             {preview ? <Pencil size={14} /> : <Eye size={14} />}
             <span>{preview ? 'Edit choices' : 'Preview'}</span>
@@ -240,7 +264,7 @@ export function ConflictPane({
           type="button"
           title="Close conflict editor"
           onClick={onClose}
-          className="inline-flex h-7 w-7 items-center justify-center rounded text-muted hover:bg-hover hover:text-ink cursor-pointer"
+          className="icon-button"
         >
           <X size={15} />
         </button>
@@ -249,7 +273,12 @@ export function ConflictPane({
       <div className="h-px shrink-0 bg-edge" />
 
       {preview ? (
-        <div className="min-h-0 flex-1 overflow-auto bg-base py-3 font-mono text-[12.5px] leading-[1.55] select-text">
+        <div
+          role="region"
+          aria-label="Resolved file"
+          tabIndex={0}
+          className="min-h-[90px] flex-1 overflow-auto bg-base py-3 font-mono text-[12.5px] leading-[1.55] select-text"
+        >
           {previewLines.length === 0 ? (
             <div className="px-4 text-muted">(empty)</div>
           ) : (
@@ -267,45 +296,74 @@ export function ConflictPane({
         </div>
       ) : (
         <>
-          <div className="flex h-10 shrink-0 items-center gap-1 border-b border-edge bg-panel px-1.5">
+          <div className="flex h-9 shrink-0 items-center gap-0.5 border-b border-edge bg-panel px-1.5">
             <button
               type="button"
               title="Previous conflict"
               disabled={index <= 0}
               onClick={() => setIndex((i) => Math.max(0, i - 1))}
-              className="inline-flex h-8 w-8 items-center justify-center rounded text-muted hover:bg-hover hover:text-ink disabled:opacity-35 cursor-pointer disabled:cursor-default"
+              className="icon-button size-6"
             >
               <ChevronLeft size={16} />
             </button>
-            <span className="min-w-0 flex-1 truncate px-1 text-[13px] text-ink">
-              Conflict {index + 1} of {blocks.length} · Line {currentBlock.line}
+            <span
+              aria-live="polite"
+              title={`Conflict ${index + 1} of ${blocks.length} · Line ${currentBlock.line}`}
+              className="min-w-0 truncate px-0.5 text-[12px] tabular-nums"
+            >
+              {paneWidth >= 485
+                ? `Conflict ${index + 1} of ${blocks.length} · Line ${currentBlock.line}`
+                : `${index + 1} / ${blocks.length}`}
             </span>
             <button
               type="button"
               title="Next conflict"
               disabled={index + 1 >= blocks.length}
               onClick={() => setIndex((i) => Math.min(blocks.length - 1, i + 1))}
-              className="inline-flex h-8 w-8 items-center justify-center rounded text-muted hover:bg-hover hover:text-ink disabled:opacity-35 cursor-pointer disabled:cursor-default"
+              className="icon-button size-6"
             >
               <ChevronRight size={16} />
             </button>
-            <button
-              type="button"
-              onClick={() => choose('both')}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-ink hover:bg-hover cursor-pointer"
-            >
-              <Combine size={15} />
-              <span>Keep both</span>
-            </button>
+
+            <div className="ml-auto flex shrink-0 items-center gap-0.5">
+              {resolutions.map(({ choice, label, key }) => (
+                <button
+                  key={choice}
+                  type="button"
+                  aria-keyshortcuts={key}
+                  aria-pressed={choices[index] === choice}
+                  title={`${label} (${key})${!ready ? ' · Shift-click for all unresolved conflicts' : ''}`}
+                  onClick={(event) => choose(choice, event.shiftKey && !ready)}
+                  className={[
+                    'button-plain h-7 px-1.5 text-[12px] aria-pressed:bg-hover',
+                    choice === 'current'
+                      ? 'text-blue'
+                      : choice === 'incoming'
+                        ? 'text-green'
+                        : '',
+                  ].join(' ')}
+                >
+                  <span>{paneWidth < 390 ? label.slice(5) : label}</span>
+                  {paneWidth >= 610 && (
+                    <kbd aria-hidden="true" className="shortcut px-1">
+                      {key}
+                    </kbd>
+                  )}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className={['flex min-h-0 flex-1', sideBySide ? 'flex-row' : 'flex-col'].join(' ')}>
+          <div
+            className={
+              sideBySide ? 'flex min-h-[82px] flex-1' : 'flex min-h-[165px] flex-1 flex-col'
+            }
+          >
             {renderSide('current')}
             <div
-              className={[
-                'shrink-0 bg-edge',
-                sideBySide ? 'h-full w-px' : 'h-px w-full',
-              ].join(' ')}
+              className={['shrink-0 bg-edge', sideBySide ? 'h-full w-px' : 'h-px w-full'].join(
+                ' ',
+              )}
             />
             {renderSide('incoming')}
           </div>
@@ -314,17 +372,21 @@ export function ConflictPane({
 
       <div className="h-px shrink-0 bg-edge" />
 
-      <div className="flex shrink-0 items-center justify-between bg-panel px-3.5 py-2">
-        <span className="text-[13px] text-muted">
+      <div className="flex shrink-0 items-center justify-between gap-2 bg-panel px-3 py-2">
+        <span role="status" className="text-[13px] text-muted">
           {preview ? 'Result preview' : `${resolvedCount} of ${blocks.length} resolved`}
         </span>
+        {blocks.length > 1 && !ready && paneWidth >= 580 && (
+          <span className="text-[12px] text-muted">Shift-click to resolve all remaining</span>
+        )}
         <button
           type="button"
           disabled={!ready}
+          title={!ready ? 'Choose a resolution for every conflict first' : undefined}
           onClick={() => {
             if (ready) onSave(choices as Resolution[])
           }}
-          className="h-8 rounded-md bg-accent px-4 text-[13px] font-medium text-base hover:brightness-105 disabled:border disabled:border-border disabled:bg-raised disabled:text-muted disabled:hover:brightness-100 cursor-pointer disabled:cursor-default"
+          className="button-primary"
         >
           Save and stage
         </button>

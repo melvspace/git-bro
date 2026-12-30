@@ -171,6 +171,34 @@ describe('GIT3 UI components', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('accepts keyboard choices and preserves earlier choices on Shift-click', () => {
+    const block = '<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> topic\n'
+    const document = parseConflictDocument(block.repeat(3))
+    const onSave = vi.fn()
+
+    render(
+      <ConflictPane
+        session={{
+          path: 'notes.txt',
+          text: document.text,
+          blocks: document.blocks,
+          originalHash: 'first',
+          entries: 'entry',
+        }}
+        onClose={vi.fn()}
+        onSave={onSave}
+      />,
+    )
+
+    const editor = screen.getByRole('region', { name: 'Conflict editor' })
+    fireEvent.keyDown(editor, { key: '1' })
+    fireEvent.click(screen.getByText('Keep incoming'), { shiftKey: true })
+    expect(screen.getByText('Result preview')).toBeTruthy()
+    expect(onSave).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Save and stage'))
+    expect(onSave).toHaveBeenCalledWith(['current', 'incoming', 'incoming'])
+  })
+
   it('renders inline ComparisonPanel and allows inspecting multiple files without closing', async () => {
     vi.spyOn(api, 'compareStats').mockResolvedValue([
       { path: 'src/a.ts', added: 5, removed: 1 },
