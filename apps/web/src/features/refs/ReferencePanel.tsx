@@ -3,6 +3,7 @@ import {
   buildRefTree,
   isSectionNode,
   visibleRefNodes,
+  type RefGroupId,
   type RepositorySnapshot,
   type Revision,
   type Worktree,
@@ -15,15 +16,19 @@ import { usePreferencesStore } from '../../state/preferences-store'
 import { THEME_COLORS } from '../../utils/colors'
 import type { RevisionDropHandler } from '../revisions/RevisionHandle'
 import { RefNodeRow } from './RefNodeRow'
+import { RefSections } from './RefSections'
+import type { RefSection } from './section-layout'
 import { WorktreeRow } from './WorktreeRow'
 
 function collectParentFolders(refPath: string): string[] {
   const result: string[] = []
   let p = refPath
+
   while (p.lastIndexOf('/') > 4) {
     p = p.slice(0, p.lastIndexOf('/'))
     result.push(p)
   }
+
   return result
 }
 
@@ -56,18 +61,22 @@ export function ReferencePanel({
 }) {
   const prefKey = `folders:${repo.root}`
   const currentRef = `refs/heads/${repo.branch}`
-  const listRef = useRef<HTMLDivElement | null>(null)
+  const [hiddenMatches, setHiddenMatches] = useState<Set<RefGroupId>>(new Set())
   const [filterText, setFilterText] = useState('')
 
   const [expanded, setExpanded] = useState<Set<string>>(() => {
     const saved = usePreferencesStore.getState().getStrings(prefKey)
+
     if (saved.length === 0) {
       return new Set(
         [...REF_GROUPS.map((g) => g.prefix), ...collectParentFolders(currentRef)],
       )
     }
+
     const next = new Set(saved.slice(1))
+
     if (saved[0] === 'v1') next.add('worktrees')
+
     return next
   })
 
@@ -77,43 +86,66 @@ export function ReferencePanel({
       prevBranchRef.current = repo.branch
       setExpanded((prev) => {
         const next = new Set(prev)
+
         for (const folder of collectParentFolders(`refs/heads/${repo.branch}`)) {
           next.add(folder)
         }
+
         return next
       })
     }
   }, [repo.branch])
 
-  const filtering = filterText.trim().length > 0
+  const filter = filterText.trim()
+  const tree = useMemo(
+    () => buildRefTree(
+      Object.keys(repo.refs),
+      repo.stashes,
+      { filter, remotes: repo.remotes, worktrees: repo.worktrees },
+    ),
+    [repo.refs, repo.stashes, repo.remotes, repo.worktrees, filter],
+  )
 
-  const rows = useMemo(() => {
-    const tree = buildRefTree(Object.keys(repo.refs), repo.stashes, {
-      filter: filterText.trim(),
-      remotes: repo.remotes,
-      worktrees: repo.worktrees,
-    })
-
-    return visibleRefNodes(
+  const sections = useMemo(() => {
+    const groups: RefSection[] = []
+    const visible = visibleRefNodes(
       tree,
       expanded,
-      filtering,
-    ).filter(
-      (node) => !isSectionNode(node) || node.count > 0 || node.folders.size > 0,
+      Boolean(filter),
     )
-  }, [repo.refs, repo.stashes, repo.remotes, repo.worktrees, filterText, expanded, filtering])
 
-  const handleToggle = (folderPath: string) => {
+    for (const node of visible) {
+      if (isSectionNode(node)) {
+        groups.push({ header: node, rows: [] })
+      } else if (!hiddenMatches.has(node.group)) {
+        groups.at(-1)!.rows.push(node)
+      }
+    }
+
+    const hasRefs = groups.some(({ header }) => header.count || header.folders.size)
+
+    return hasRefs ? groups : []
+  }, [tree, expanded, filter, hiddenMatches])
+
+  const toggleFolder = (path: string, open = expanded.has(path)) => {
     const next = new Set(expanded)
 
-    if (next.has(folderPath)) {
-      next.delete(folderPath)
-    } else {
-      next.add(folderPath)
-    }
+    if (open) next.delete(path)
+    else next.add(path)
 
     setExpanded(next)
     usePreferencesStore.getState().save(prefKey, ['v2', ...next])
+  }
+
+  const toggleSection = (group: RefGroupId, open: boolean) => {
+    if (!filter) return toggleFolder(group, open)
+
+    const next = new Set(hiddenMatches)
+
+    if (open) next.add(group)
+    else next.delete(group)
+
+    setHiddenMatches(next)
   }
 
   return (
@@ -122,8 +154,7 @@ export function ReferencePanel({
         value={filterText}
         onChange={(v) => {
           setFilterText(v)
-
-          if (listRef.current) listRef.current.scrollTop = 0
+          setHiddenMatches(new Set())
         }}
         placeholder="Filter refs"
         icon={ListFilter}
@@ -153,44 +184,47 @@ export function ReferencePanel({
 
       <div className="h-px shrink-0 bg-edge" />
 
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-1.5">
-        {rows.length === 0 ? (
-          <div className="p-4 text-[13px] text-muted" role="status">
-            {filtering ? 'No matching refs' : 'No branches or tags yet'}
-          </div>
-        ) : (
-          rows.map((node, index) =>
-            node.worktree ? (
+      <RefSections
+        key={repo.root}
+        sections={sections}
+        root={repo.root}
+        currentRef={currentRef}
+        filter={filter}
+        onToggle={toggleSection}
+        renderRow={(node) => {
+          const worktree = node.worktree
+
+          if (worktree) {
+            return (
               <WorktreeRow
-                key={`wt:${node.worktree.path}`}
-                worktree={node.worktree}
-                current={node.worktree.path === repo.root}
-                onOpen={() => onWorktree(node.worktree!)}
+                worktree={worktree}
+                current={worktree.path === repo.root}
+                onOpen={() => onWorktree(worktree)}
               />
-            ) : (
-              <RefNodeRow
-                key={`${node.group}:${node.path}`}
-                repo={repo}
-                node={node}
-                firstSection={index === 0}
-                currentRef={currentRef}
-                expanded={expanded.has(node.path)}
-                filtering={filtering}
-                onToggle={handleToggle}
-                onRef={onRef}
-                onBranch={onBranch}
-                onCompare={onCompare}
-                onWorktree={onWorktree}
-                onMenu={onMenu}
-                onStash={onStash}
-                onViewStash={onViewStash}
-                onDrop={onDrop}
-                onPublish={onPublish}
-              />
-            ),
+            )
+          }
+
+          return (
+            <RefNodeRow
+              repo={repo}
+              node={node}
+              currentRef={currentRef}
+              expanded={expanded.has(node.path)}
+              filtering={Boolean(filter)}
+              onToggle={toggleFolder}
+              onRef={onRef}
+              onBranch={onBranch}
+              onCompare={onCompare}
+              onWorktree={onWorktree}
+              onMenu={onMenu}
+              onStash={onStash}
+              onViewStash={onViewStash}
+              onDrop={onDrop}
+              onPublish={onPublish}
+            />
           )
-        )}
-      </div>
+        }}
+      />
     </aside>
   )
 }

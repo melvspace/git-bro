@@ -2,7 +2,6 @@ import {
   findWorktreeForRef,
   isFolderNode,
   isRemoteRootNode,
-  isSectionNode,
   refRevision,
   type RefGroupId,
   type RefNode,
@@ -29,6 +28,7 @@ import { useEffect, useRef, useState } from 'react'
 import { THEME_COLORS } from '../../utils/colors'
 import { useDragStore } from '../revisions/drag-store'
 import { RevisionHandle, type RevisionDropHandler } from '../revisions/RevisionHandle'
+import { rowHeight } from './section-layout'
 
 const GROUP_ICONS: Record<RefGroupId, LucideIcon> = {
   worktrees: FolderGit2,
@@ -43,7 +43,6 @@ const INDENT_STEP = 14
 export function RefNodeRow({
   repo,
   node,
-  firstSection,
   currentRef,
   expanded,
   filtering,
@@ -60,7 +59,6 @@ export function RefNodeRow({
 }: {
   repo: RepositorySnapshot
   node: RefNode
-  firstSection?: boolean
   currentRef: string
   expanded: boolean
   filtering: boolean
@@ -84,7 +82,6 @@ export function RefNodeRow({
     }
   }, [])
 
-  const section = isSectionNode(node)
   const remoteRoot = isRemoteRootNode(node)
   const folder = isFolderNode(node)
   const active = node.path === currentRef
@@ -99,7 +96,7 @@ export function RefNodeRow({
     repo.refs[repo.currentRef] &&
     repo.head !== repo.refs[node.path]
   const depthLevel = Math.max(0, node.depth - 1)
-  const indentPx = section ? 8 : 10 + Math.min(5, depthLevel) * INDENT_STEP
+  const indentPx = 10 + Math.min(5, depthLevel) * INDENT_STEP
 
   const tone = active
     ? THEME_COLORS.green
@@ -136,31 +133,6 @@ export function RefNodeRow({
     )
   }
 
-  if (section) {
-    return (
-      <button
-        type="button"
-        aria-expanded={open}
-        disabled={filtering}
-        onClick={activate}
-        className={[
-          'group flex h-[28px] w-full cursor-pointer items-center gap-1.5 px-2.5 text-left transition-colors enabled:hover:bg-hover/30',
-          firstSection ? '' : 'mt-2',
-        ].join(' ')}
-      >
-        <span className="inline-flex w-3.5 shrink-0 items-center justify-center text-muted/80 group-hover:text-ink">
-          {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-[0.06em] text-muted group-hover:text-ink">
-          {node.name}
-        </span>
-        <span className="rounded bg-raised px-1.5 py-[1px] font-mono text-[11px] text-muted tabular-nums">
-          {node.count}
-        </span>
-      </button>
-    )
-  }
-
   const guideLines = Array.from({ length: Math.min(5, depthLevel) }, (_, level) => (
     <span
       key={level}
@@ -177,9 +149,9 @@ export function RefNodeRow({
         e.preventDefault()
         openItemMenu({ x: e.clientX, y: e.clientY })
       }}
-      style={{ paddingLeft: indentPx }}
+      style={{ paddingLeft: indentPx, height: rowHeight(node.group) }}
       className={[
-        'group relative mx-1.5 flex h-[27px] items-center rounded-[5px] pr-1 transition-colors',
+        'group relative mx-1.5 flex items-center rounded-[5px] pr-1 transition-colors',
         active ? 'bg-green/10 text-green' : 'text-ink/90 hover:bg-hover/55',
         publishHover ? 'ring-2 ring-inset ring-accent bg-accent/10' : '',
       ].join(' ')}

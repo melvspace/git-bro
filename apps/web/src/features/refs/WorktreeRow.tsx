@@ -56,7 +56,7 @@ export function WorktreeRow({
         }
       }}
       className={[
-        'mx-1.5 flex cursor-pointer items-center gap-2 rounded-[5px] py-1 pr-2 pl-3.5 transition-colors',
+        'mx-1.5 flex h-full cursor-pointer items-center gap-2 rounded-[5px] py-1 pr-2 pl-3.5 transition-colors',
         current
           ? 'bg-green/10 text-green'
           : 'text-ink/90 hover:bg-hover/55',
