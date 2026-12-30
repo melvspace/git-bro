@@ -1,4 +1,9 @@
-import { computeGraphGeometry, layoutGraph, type Commit } from '@git3/contracts'
+import {
+  computeGraphGeometry,
+  graphLaneCenter,
+  layoutGraph,
+  type Commit,
+} from '@git3/contracts'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
@@ -9,6 +14,13 @@ import {
 
 function commit(id: string, parents: string[]): Commit {
   return { id, parents, subject: id, date: '2026-12-30', author: 'Ava' }
+}
+
+function outerRadius(marker: Element) {
+  const circle = marker.querySelector('circle')!
+  const stroke = Number(circle.getAttribute('stroke-width'))
+
+  return Number(circle.getAttribute('r')) + stroke / 2
 }
 
 afterEach(cleanup)
@@ -23,6 +35,7 @@ describe('Commit graph edges', () => {
     [commit('tip', ['base']), commit('base', [])],
     Array(5).fill('base'),
   )
+  const full = computeGraphGeometry(6, 500)
 
   it('fits the HEAD ring and merge markers inside compact rows', () => {
     const viewport = createGraphViewport(graph, 0)
@@ -38,14 +51,13 @@ describe('Commit graph edges', () => {
     const svg = container.querySelector('svg')!
     const head = container.querySelector('[data-marker="tip"]')!
     const merge = container.querySelector('[data-marker="base"]')!
-    const ring = head.querySelector('circle[stroke]')!
-    const stroke = Number(ring.getAttribute('stroke-width'))
-    const outer = Number(ring.getAttribute('r')) + stroke / 2
+    const outer = outerRadius(head)
 
     expect(COMMIT_ROW_HEIGHT).toBe(28)
     expect(svg.getAttribute('height')).toBe(String(2 * COMMIT_ROW_HEIGHT))
     expect(outer).toBeLessThan(COMMIT_ROW_HEIGHT / 2 - 0.5 / graph.pixelRatio)
-    expect(head.querySelector('text')).toBeTruthy()
+    expect(head.querySelector('text')?.getAttribute('font-size')).toBe('10')
+    expect(head.querySelector('circle:last-of-type')?.getAttribute('r')).toBe('9.5')
     expect(merge.querySelector('text')).toBeNull()
     expect(merge.querySelector('circle')!.getAttribute('r')).toBe('5.2')
   })
@@ -74,7 +86,7 @@ describe('Commit graph edges', () => {
     const narrow = computeGraphGeometry(
       6,
       500,
-      { preferredWidth: 170 },
+      { preferredWidth: full.width - 10 },
     )
     const viewport = createGraphViewport(narrow, 0)
     const { container } = render(
@@ -88,7 +100,12 @@ describe('Commit graph edges', () => {
     expect(track.getAttribute('d')).toContain(`Q ${marker} `)
   })
 
-  it('pins at the divider without remounting or cutting through stationary circles', () => {
+  it('pins without remounting or clipping the adjacent HEAD ring', () => {
+    const adjacent = layoutGraph(
+      [commit('head', ['base']), commit('tip', ['base'])],
+      [...Array(4).fill('base'), 'head', 'tip'],
+    )
+
     const renderWidth = (preferredWidth: number) => {
       const geometry = computeGraphGeometry(
         6,
@@ -98,27 +115,37 @@ describe('Commit graph edges', () => {
 
       return (
         <CommitGraph
-          rows={rows}
+          rows={adjacent}
           first={0}
           end={2}
           viewport={createGraphViewport(geometry, 0)}
-          head="tip"
+          head="head"
         />
       )
     }
 
-    const { container, rerender } = render(renderWidth(180))
+    const clipEdge = (marker: Element) => {
+      const layer = marker.closest('svg')!.parentElement!
+
+      return Number.parseFloat(layer.style.width)
+    }
+
+    const { container, rerender } = render(renderWidth(full.width))
     const original = container.querySelector('[data-marker="tip"]')!
     const layer = original.closest('svg')!.parentElement!
-    rerender(renderWidth(170))
+    rerender(renderWidth(full.width - 10))
     const pinned = container.querySelectorAll('[data-marker="tip"]')
+    const head = container.querySelector('[data-marker="head"]')!
+    const headRight = graphLaneCenter(full, 4) + outerRadius(head)
+    const tipLeft = graphLaneCenter(full, 5) - outerRadius(original)
 
     expect(pinned).toHaveLength(1)
     expect(pinned[0]).not.toBe(original)
     expect(layer.contains(original)).toBe(true)
-    expect(layer.style.width).toBe('146px')
+    expect(clipEdge(original)).toBeLessThan(tipLeft)
+    expect(clipEdge(head)).toBeGreaterThan(headRight)
 
-    rerender(renderWidth(180))
+    rerender(renderWidth(full.width))
     expect(container.querySelector('[data-marker="tip"]')).toBe(original)
   })
 
@@ -163,7 +190,7 @@ describe('Commit graph edges', () => {
     const geometry = computeGraphGeometry(
       12,
       840,
-      { pixelRatio, preferredWidth: 250 },
+      { pixelRatio, preferredWidth: 200 },
     )
     const frame = (pixels: number) => (
       <CommitGraph

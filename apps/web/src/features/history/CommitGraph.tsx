@@ -114,8 +114,13 @@ function drawGraph(
   const height = rows.length * COMMIT_ROW_HEIGHT
   const paths = new Map<number, string>()
   const pinned: Marker[] = []
-  const stationary: Marker[] = []
-  let clipWidth = width
+
+  // Clip even and odd lanes separately. The HEAD ring can reach past the
+  // next lane's midpoint, but never halfway to the next lane in its layer.
+  const stationary = Array.from({ length: 2 }, () => ({
+    markers: [] as Marker[],
+    clipWidth: width,
+  }))
 
   // Leave straight tracks open across rows. Only starts, ends and bends add commands.
   rows[0]?.before.forEach((parent, lane) => {
@@ -134,14 +139,14 @@ function drawGraph(
       center - width + inset,
     )
 
-    // Keep the stationary layer unchanged as the right edge crosses a lane.
-    // Clip midway between centers, clear of the circles and the HEAD ring.
+    // Keep each layer painted as the divider crosses a lane.
     if (center >= inset && center <= geometry.maxWidth - inset) {
       const x = snap(center)
-      const clipped = center > width - inset
-      stationary.push({ row, x, y, pinProgress: 0, clipped })
+      const clipped = pinDistance > 0
+      const layer = stationary[row.lane % 2]!
+      layer.markers.push({ row, x, y, pinProgress: 0, clipped })
 
-      if (clipped) clipWidth = Math.min(clipWidth, x - spacing / 2)
+      if (clipped) layer.clipWidth = Math.min(layer.clipWidth, x - spacing)
     }
 
     if (pinDistance > 0) {
@@ -207,7 +212,7 @@ function drawGraph(
     }
   }
 
-  return { paths, pinned, stationary, top, height, strokeWidth, clipWidth }
+  return { paths, pinned, stationary, top, height, strokeWidth }
 }
 
 function CommitMarker({
@@ -222,8 +227,10 @@ function CommitMarker({
   count?: number
 }) {
   const { row, x, y, pinProgress } = marker
+
+  // Keep full-size labels at regular spacing, including fractional zoom.
   const limit = row.merge ? 5.2 : 10
-  const fraction = row.merge ? 0.28 : 0.43
+  const fraction = row.merge ? 0.28 : 0.52
   const radius = Math.min(limit, Math.max(1.5, spacing * fraction))
   const showLabel = !row.merge && radius >= 8
   const base = laneColor(row.lane)
@@ -306,7 +313,6 @@ export const CommitGraph = memo(function CommitGraph({
     top,
     height,
     strokeWidth,
-    clipWidth,
   } = drawGraph(
     rows.slice(first, end),
     first,
@@ -349,19 +355,26 @@ export const CommitGraph = memo(function CommitGraph({
         </g>
         {pinned.map(node)}
       </svg>
-      <div
-        aria-hidden="true"
-        style={{ top, width: clipWidth, height }}
-        className="pointer-events-none absolute left-0 overflow-hidden"
-      >
-        <svg
-          width={geometry.maxWidth}
-          height={height}
-          className="block will-change-transform"
-        >
-          {stationary.map(node)}
-        </svg>
-      </div>
+      {stationary.map(({ markers, clipWidth }, index) => {
+        if (!markers.length) return null
+
+        return (
+          <div
+            key={index}
+            aria-hidden="true"
+            style={{ top, width: clipWidth, height }}
+            className="pointer-events-none absolute left-0 overflow-hidden"
+          >
+            <svg
+              width={geometry.maxWidth}
+              height={height}
+              className="block will-change-transform"
+            >
+              {markers.map(node)}
+            </svg>
+          </div>
+        )
+      })}
     </>
   )
 })

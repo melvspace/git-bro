@@ -80,6 +80,7 @@ export function layoutGraph(
   return rows
 }
 
+const LANE_SPACING = 20
 export const GRAPH_MARGIN = 20
 export const GRAPH_TITLE_GAP = 8
 export const GRAPH_AUTHOR_THRESHOLD = 460
@@ -113,7 +114,7 @@ export function computeGraphGeometry(
 
   const snap = (value: number) => Math.round(value * pixelRatio) / pixelRatio
 
-  const pitch = snap(28)
+  const pitch = snap(LANE_SPACING)
   const span = Math.max(0, lanes - 1)
   const natural = snap(2 * GRAPH_MARGIN + pitch * span)
 

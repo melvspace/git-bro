@@ -174,6 +174,19 @@ describe('Graph layout & geometry', () => {
     }
   })
 
+  it('fits a 15-lane graph into 320 pixels at regular spacing', () => {
+    const graph = computeGraphGeometry(
+      15,
+      1000,
+      { pixelRatio: 1.5, preferredWidth: 432 },
+    )
+
+    expect(graph.spacing).toBe(20)
+    expect(graph.width).toBe(320)
+    expect(graph.maxOffset).toBe(0)
+    expect(graph.canToggleFit).toBe(false)
+  })
+
   it('keeps a smaller preferred width usable when a wider history needs it', () => {
     const preference = { preferredWidth: 180 }
     const narrow = computeGraphGeometry(
@@ -187,7 +200,7 @@ describe('Graph layout & geometry', () => {
       preference,
     )
 
-    expect(narrow.width).toBe(68)
+    expect(narrow.width).toBe(60)
     expect(narrow.minWidth).toBe(narrow.maxWidth)
     expect(wide.width).toBe(180)
     expect(wide.maxWidth).toBe(wide.contentWidth)
@@ -274,10 +287,11 @@ describe('Graph layout & geometry', () => {
   })
 
   it('keeps both outer lanes visible when only the margins overflow', () => {
+    const full = computeGraphGeometry(6, 800)
     const graph = computeGraphGeometry(
       6,
       800,
-      { preferredWidth: 177 },
+      { preferredWidth: full.width - 3 },
     )
 
     expect(graph.maxOffset).toBe(3)
@@ -324,11 +338,16 @@ describe('Graph layout & geometry', () => {
     expect(graphTrackRight(geom, 0)).toBe(geom.width - geom.gutter)
 
     // Fit-all mode compresses spacing when natural width exceeds maxWidth
-    const fit = computeGraphGeometry(16, 500, { fitAll: true })
+    const fit = computeGraphGeometry(
+      20,
+      500,
+      { fitAll: true },
+    )
+
     expect(fit.maxOffset).toBe(0)
     expect(fit.canToggleFit).toBe(true)
     expect(fit.spacing).toBeLessThan(geom.spacing)
-    expect(graphLaneCenter(fit, 15)).toBeLessThanOrEqual(fit.width)
+    expect(graphLaneCenter(fit, 19)).toBeLessThanOrEqual(fit.width)
   })
 })
 
