@@ -15,6 +15,7 @@ import { findChangedIndexForLine, mapRangeToPatchIndices } from '../features/dif
 import { HomeView } from '../features/shell/HomeView'
 import { WorkspacePanels } from '../features/workspace/WorkspacePanels'
 import { WorkspaceToolbar } from '../features/workspace/WorkspaceToolbar'
+import { useMenuStore } from '../state/menu-store'
 
 let mockWidth = 800
 
@@ -169,6 +170,52 @@ describe('GIT3 UI components', () => {
 
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('only closes the active viewer and ignores Escape behind a menu', () => {
+    const active = vi.fn()
+    const background = vi.fn()
+
+    render(
+      <>
+        <div inert>
+          <DiffPane path="background.ts" diff="" onClose={background} onApply={vi.fn()} />
+        </div>
+        <DiffPane path="active.ts" diff="" onClose={active} onApply={vi.fn()} />
+      </>,
+    )
+
+    useMenuStore.getState().open({ x: 0, y: 0, width: 200, actions: [] })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    useMenuStore.getState().close()
+    expect(active).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(active).toHaveBeenCalledOnce()
+    expect(background).not.toHaveBeenCalled()
+  })
+
+  it('shows a binary summary without text layout controls', () => {
+    const diff = [
+      'diff --git a/logo.png b/logo.png',
+      'new file mode 100644',
+      'index 0000000..2aa9ff5',
+      'Binary files /dev/null and b/logo.png differ',
+      '',
+    ].join('\n')
+
+    render(
+      <DiffPane
+        path="logo.png"
+        diff={diff}
+        change={{ path: 'logo.png', staged: false, status: '?' }}
+        onClose={vi.fn()}
+        onApply={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Binary file')).toBeTruthy()
+    expect(screen.queryByText('Side by side')).toBeNull()
   })
 
   it('accepts keyboard choices and preserves earlier choices on Shift-click', () => {
