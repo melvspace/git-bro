@@ -209,6 +209,9 @@ export const HistoryPanel = forwardRef<
     }
   }
 
+  // Give every title the same starting edge whenever a lane can be folded.
+  const graphWidth = geometry?.width ?? 0
+  const gutterWidth = runs.size > 0 ? COMMIT_ROW_HEIGHT : geometry ? 12 : 16
   const contentWidth = Math.round(containerWidth - (geometry?.titleStart ?? 12))
   const showAuthor = contentWidth >= GRAPH_AUTHOR_THRESHOLD
   const showDate = contentWidth >= 340
@@ -216,7 +219,8 @@ export const HistoryPanel = forwardRef<
   // Reserve metadata progressively so crossing a breakpoint never widens the badges.
   const authorWidth = Math.max(0, Math.min(110, contentWidth - 350))
   const dateWidth = Math.max(0, Math.min(84, contentWidth - 256))
-  const messageWidth = contentWidth - authorWidth - dateWidth - 24
+  const titleWidth = Math.round(containerWidth - graphWidth - gutterWidth)
+  const messageWidth = titleWidth - authorWidth - dateWidth - 20
   const refWidth = Math.max(50, Math.min(352, messageWidth * 0.46))
   const items = virtualizer.getVirtualItems()
   const first = items[0]?.index ?? 0
@@ -380,7 +384,8 @@ export const HistoryPanel = forwardRef<
             >
               <div
                 style={{
-                  '--graph-width': (geometry?.width ?? 0) + 'px',
+                  '--graph-width': graphWidth + 'px',
+                  '--commit-gutter': gutterWidth + 'px',
                   '--ref-width': refWidth + 'px',
                   height: virtualizer.getTotalSize(),
                   position: 'relative',
@@ -429,7 +434,6 @@ export const HistoryPanel = forwardRef<
                           runCount={run?.first.id === id ? run?.count : undefined}
                           onCollapse={toggleRun}
                           refs={refsByCommit.get(row.commit.id) ?? EMPTY_REFS}
-                          graph={Boolean(geometry)}
                           selected={vRow.index === selectedIndex}
                           focusable={vRow.index === focusIndex}
                           wideRefs={refWidth >= 245}

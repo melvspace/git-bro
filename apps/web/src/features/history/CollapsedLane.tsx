@@ -34,7 +34,9 @@ export function CollapsedLane({
         selected ? 'bg-blue/15 shadow-[inset_3px_0_var(--color-blue)]' : 'hover:bg-hover/50',
       ].join(' ')}
     >
-      <ChevronRight className="mx-1.5 shrink-0 text-blue" size={16} />
+      <span className="grid w-(--commit-gutter) shrink-0 place-items-center">
+        <ChevronRight className="text-blue" size={16} />
+      </span>
       <span className="shrink-0 text-[12px] font-semibold text-blue">
         {count} commits
       </span>

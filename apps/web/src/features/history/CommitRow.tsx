@@ -17,7 +17,6 @@ export const CommitRow = memo(function CommitRow({
   repo,
   row,
   refs,
-  graph,
   selected,
   focusable,
   wideRefs,
@@ -34,7 +33,6 @@ export const CommitRow = memo(function CommitRow({
   repo: RepositorySnapshot
   row: GraphRow
   refs: readonly string[]
-  graph: boolean
   selected: boolean
   focusable: boolean
   wideRefs: boolean
@@ -135,15 +133,12 @@ export const CommitRow = memo(function CommitRow({
         style={{ height: COMMIT_ROW_HEIGHT, paddingLeft: 'var(--graph-width)' }}
         className={[
           'group flex w-full cursor-pointer items-center transition-colors',
-          selected ? 'bg-blue/15 shadow-[inset_3px_0_var(--color-blue)]' : 'hover:bg-hover/50',
+          selected
+            ? 'bg-blue/15 shadow-[inset_3px_0_var(--color-blue)]'
+            : 'group-hover/commit:bg-hover/50',
         ].join(' ')}
       >
-        <div
-          className={[
-            'flex min-w-0 flex-1 items-center',
-            runCount ? 'pl-7' : graph ? 'pl-3' : 'pl-4',
-          ].join(' ')}
-        >
+        <div className="flex min-w-0 flex-1 items-center pl-(--commit-gutter)">
           {refs.length > 0 && (
             <div
               style={{ maxWidth: 'var(--ref-width)' }}
@@ -206,11 +201,14 @@ export const CommitRow = memo(function CommitRow({
           title={`Collapse ${runCount} commits`}
           aria-expanded
           tabIndex={focusable ? 0 : -1}
-          style={{ left: 'calc(var(--graph-width) + 4px)' }}
-          className="icon-button absolute inset-y-0 h-full w-5 hover:text-blue"
+          style={{ left: 'var(--graph-width)' }}
+          className="group/fold absolute inset-y-0 grid w-(--commit-gutter) cursor-pointer place-items-center text-muted hover:text-blue"
           onClick={() => onCollapse(commit.id)}
         >
-          <ChevronDown size={16} />
+          <ChevronDown
+            size={20}
+            className="rounded p-0.5 group-hover/fold:bg-hover"
+          />
         </button>
       )}
       {showDate && (
