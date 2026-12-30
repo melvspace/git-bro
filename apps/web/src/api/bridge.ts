@@ -51,3 +51,7 @@ export async function loadBootstrap(): Promise<DesktopBootstrap> {
 export function isMacPlatform(platform: string): boolean {
   return platform === 'darwin'
 }
+
+export function shortcutLabel(key: string) {
+  return cachedBootstrap?.platform === 'darwin' ? `⌘ ${key}` : `Ctrl+${key}`
+}

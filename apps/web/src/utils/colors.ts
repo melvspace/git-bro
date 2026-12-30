@@ -5,7 +5,7 @@ export const THEME_COLORS = {
   edge: '#34373e',
   border: '#42454c',
   hover: '#393c43',
-  muted: '#a4a8b1',
+  muted: '#adb1bb',
   ink: '#ebedf0',
   accent: '#ff775d',
   green: '#85cda0',

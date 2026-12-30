@@ -37,6 +37,32 @@ afterEach(() => {
 })
 
 describe('Splitter dragging and persistence', () => {
+  it('resizes from the keyboard along the correct axis and resets on Enter', () => {
+    const onDrag = vi.fn()
+    const onEnd = vi.fn()
+    const onReset = vi.fn()
+
+    render(
+      <SplitHandle
+        axis="vertical"
+        label="Resize files"
+        offset={150}
+        onDrag={onDrag}
+        onEnd={onEnd}
+        onReset={onReset}
+      />,
+    )
+
+    const handle = screen.getByRole('separator', { name: 'Resize files' })
+    fireEvent.keyDown(handle, { key: 'ArrowRight' })
+    expect(onDrag).not.toHaveBeenCalled()
+    fireEvent.keyDown(handle, { key: 'ArrowDown', shiftKey: true })
+    expect(onDrag).toHaveBeenCalledWith(40)
+    expect(onEnd).toHaveBeenCalledOnce()
+    fireEvent.keyDown(handle, { key: 'Enter' })
+    expect(onReset).toHaveBeenCalledOnce()
+  })
+
   it('SplitHandle emits incremental deltas across multiple moves and fires latest onEnd', () => {
     const deltas: number[] = []
     let ended = false

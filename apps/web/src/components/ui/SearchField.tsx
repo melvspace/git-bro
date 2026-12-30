@@ -1,5 +1,5 @@
 import { Search, X, type LucideIcon } from 'lucide-react'
-import type { ReactNode, RefObject } from 'react'
+import { useRef, type ReactNode, type RefObject } from 'react'
 
 export function SearchField({
   value,
@@ -8,6 +8,7 @@ export function SearchField({
   inputRef,
   icon: Icon = Search,
   clearLabel = 'Clear search',
+  shortcut,
   trailing,
 }: {
   value: string
@@ -16,29 +17,51 @@ export function SearchField({
   inputRef?: RefObject<HTMLInputElement | null>
   icon?: LucideIcon
   clearLabel?: string
+  shortcut?: string
   trailing?: ReactNode
 }) {
+  const fallbackRef = useRef<HTMLInputElement>(null)
+  const ref = inputRef ?? fallbackRef
+
+  const clear = () => {
+    onChange('')
+    ref.current?.focus()
+  }
+
   return (
-    <div className="flex h-9 shrink-0 items-center gap-2 px-3 bg-panel">
-      <Icon size={15} className="shrink-0 text-muted" />
+    <div className="group/search flex h-[38px] shrink-0 items-center gap-2 bg-panel px-3 focus-within:bg-raised focus-within:inset-ring focus-within:inset-ring-blue">
+      <Icon size={15} className="shrink-0 text-muted group-focus-within/search:text-blue" />
       <input
-        ref={inputRef}
+        ref={ref}
         type="text"
+        spellCheck={false}
+        aria-label={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape' || !value || e.nativeEvent.isComposing) return
+
+          e.preventDefault()
+          e.stopPropagation()
+          clear()
+        }}
         placeholder={placeholder}
-        className="min-w-0 flex-1 bg-transparent text-[13px] text-ink placeholder:text-muted outline-none select-text"
+        className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none select-text placeholder:text-muted"
       />
-      {value.length > 0 && (
+      {value ? (
         <button
           type="button"
           title={clearLabel}
-          onClick={() => onChange('')}
-          className="inline-flex h-6 w-6 items-center justify-center rounded text-muted hover:bg-hover hover:text-ink cursor-pointer"
+          onClick={clear}
+          className="icon-button size-6"
         >
-          <X size={13} />
+          <X size={14} />
         </button>
-      )}
+      ) : shortcut ? (
+        <kbd aria-hidden="true" className="shortcut group-focus-within/search:hidden">
+          {shortcut}
+        </kbd>
+      ) : null}
       {trailing}
     </div>
   )

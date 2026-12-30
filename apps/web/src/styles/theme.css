@@ -1,15 +1,19 @@
 @import "tailwindcss";
 
+@custom-variant hover (&:hover);
+
 @theme {
+  --spacing: 4px;
   --color-base: #17181b;
   --color-panel: #1e2024;
   --color-raised: #282b30;
   --color-edge: #34373e;
   --color-border: #42454c;
   --color-hover: #393c43;
-  --color-muted: #a4a8b1;
+  --color-muted: #adb1bb;
   --color-ink: #ebedf0;
   --color-accent: #ff775d;
+  --color-danger: #ffa08e;
   --color-green: #85cda0;
   --color-blue: #87b4ed;
   --color-silver: #c2c7d0;
@@ -42,9 +46,54 @@ body,
   line-height: 1.4;
 }
 
-* {
-  box-sizing: border-box;
-  border-color: var(--color-edge);
+@layer base {
+  * {
+    box-sizing: border-box;
+    border-color: var(--color-edge);
+  }
+}
+
+@layer components {
+  .button-primary,
+  .button-plain,
+  .icon-button {
+    @apply inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md text-[13px] font-medium transition-colors disabled:cursor-default;
+  }
+
+  .button-primary {
+    @apply h-8 bg-accent px-3.5 text-base enabled:hover:brightness-110 disabled:bg-raised disabled:text-muted disabled:inset-ring disabled:inset-ring-border;
+  }
+
+  .button-plain {
+    @apply h-8 px-3 text-ink enabled:hover:bg-hover disabled:text-muted;
+  }
+
+  .icon-button {
+    @apply size-7 text-muted enabled:hover:bg-hover enabled:hover:text-ink disabled:opacity-50;
+  }
+
+  .shortcut {
+    @apply shrink-0 whitespace-nowrap rounded border border-border px-1.5 py-0.5 font-sans text-[11px] leading-none font-medium text-muted;
+  }
+}
+
+:is(button, [role="button"], [role="separator"], [role="menuitem"], [tabindex="0"]):focus-visible {
+  outline: 2px solid var(--color-blue);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+.button-primary:focus-visible {
+  outline-color: var(--color-base);
+  outline-offset: -4px;
+}
+
+:is(input, textarea, select):focus-visible {
+  outline-color: var(--color-blue);
+}
+
+button:disabled {
+  cursor: default;
 }
 
 ::selection {
@@ -84,4 +133,33 @@ body,
 
 .animate-indeterminate {
   animation: indeterminate-bar 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (max-height: 540px) {
+  .commit-form {
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .commit-form textarea {
+    height: 46px;
+    padding-block: 4px;
+  }
+}
+
+@layer components {
+  .action-input {
+    @apply h-8 rounded-md border border-border bg-base px-2.5 text-[13px] text-ink outline-none select-text placeholder:text-muted focus:border-blue aria-invalid:border-accent;
+  }
 }

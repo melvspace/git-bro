@@ -3,6 +3,9 @@ import { useEffect, useRef } from 'react'
 export function SplitHandle({
   axis,
   offset,
+  label = 'Resize pane',
+  min,
+  max,
   onDrag,
   onEnd,
   onReset,
@@ -10,14 +13,20 @@ export function SplitHandle({
 }: {
   axis: 'horizontal' | 'vertical'
   offset?: number
+  label?: string
+  min?: number
+  max?: number
   onDrag: (delta: number) => void
   onEnd?: () => void
   onReset?: () => void
   className?: string
 }) {
-  const draggingRef = useRef(false)
+  const cleanupRef = useRef<(() => void) | null>(null)
   const onDragRef = useRef(onDrag)
   const onEndRef = useRef(onEnd)
+  const isHorizontal = axis === 'horizontal'
+
+  useEffect(() => () => cleanupRef.current?.(), [])
 
   useEffect(() => {
     onDragRef.current = onDrag
@@ -29,33 +38,57 @@ export function SplitHandle({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return
+
     e.preventDefault()
-    draggingRef.current = true
-    let last = axis === 'horizontal' ? e.clientX : e.clientY
+    cleanupRef.current?.()
+    let last = isHorizontal ? e.clientX : e.clientY
 
     const onMove = (ev: PointerEvent) => {
-      if (!draggingRef.current) return
-      const current = axis === 'horizontal' ? ev.clientX : ev.clientY
+      const current = isHorizontal ? ev.clientX : ev.clientY
       const delta = current - last
       last = current
+
       if (delta !== 0) onDragRef.current(delta)
     }
 
     const onUp = () => {
-      if (!draggingRef.current) return
-      draggingRef.current = false
+      cleanupRef.current?.()
+      onEndRef.current?.()
+    }
+
+    cleanupRef.current = () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onUp)
-      onEndRef.current?.()
+      window.removeEventListener('blur', onUp)
+      cleanupRef.current = null
     }
 
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onUp)
+    window.addEventListener('blur', onUp)
   }
 
-  const isHorizontal = axis === 'horizontal'
+  const handleKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === 'Enter' && onReset) {
+      event.preventDefault()
+      onReset()
+
+      return
+    }
+
+    const decrease = isHorizontal ? 'ArrowLeft' : 'ArrowUp'
+    const increase = isHorizontal ? 'ArrowRight' : 'ArrowDown'
+
+    if (event.key !== decrease && event.key !== increase) return
+
+    event.preventDefault()
+    const step = event.shiftKey ? 40 : 10
+    onDrag(event.key === decrease ? -step : step)
+    onEnd?.()
+  }
+
   const style =
     offset !== undefined
       ? isHorizontal
@@ -66,7 +99,14 @@ export function SplitHandle({
   return (
     <div
       role="separator"
+      tabIndex={0}
+      title={`${label} · Drag or use arrow keys${onReset ? ' · Double-click or press Enter to reset' : ''}`}
+      aria-label={label}
+      aria-valuenow={offset === undefined ? undefined : Math.round(offset)}
+      aria-valuemin={min === undefined ? undefined : Math.round(min)}
+      aria-valuemax={max === undefined ? undefined : Math.round(max)}
       aria-orientation={isHorizontal ? 'vertical' : 'horizontal'}
+      onKeyDown={handleKeyDown}
       onPointerDown={handlePointerDown}
       onDoubleClick={onReset}
       style={style}
@@ -80,7 +120,7 @@ export function SplitHandle({
     >
       <div
         className={[
-          'absolute bg-transparent transition-colors group-hover:bg-accent/60',
+          'absolute bg-transparent transition-colors group-hover:bg-accent/80',
           isHorizontal ? 'left-[3px] top-0 bottom-0 w-[2px]' : 'top-[3px] left-0 right-0 h-[2px]',
         ].join(' ')}
       />
