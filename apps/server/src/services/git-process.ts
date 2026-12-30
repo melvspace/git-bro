@@ -45,11 +45,23 @@ const GIT_ENV_OVERRIDES = {
 }
 
 function spawnGit(root: string, args: readonly string[]) {
-  return spawn('git', ['--no-pager', '--literal-pathspecs', '-c', 'color.ui=false', ...args], {
-    cwd: root,
-    env: { ...process.env, ...GIT_ENV_OVERRIDES },
-    stdio: ['pipe', 'pipe', 'pipe'],
-  })
+  // Literal pathspecs also affect the internal clean step of a whole-tree stash.
+  const wholeTreeStash =
+    args[0] === 'stash' &&
+    args[1] === 'push' &&
+    args[2] === '-u' &&
+    (args.length === 3 || (args.length === 5 && args[3] === '-m'))
+  const pathOptions = wholeTreeStash ? [] : ['--literal-pathspecs']
+
+  return spawn(
+    'git',
+    ['--no-pager', ...pathOptions, '-c', 'color.ui=false', ...args],
+    {
+      cwd: root,
+      env: { ...process.env, ...GIT_ENV_OVERRIDES },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    },
+  )
 }
 
 function runGitAsync(

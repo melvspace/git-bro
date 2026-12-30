@@ -121,6 +121,28 @@ describe('GIT3 Effect server integration', () => {
     await rpc('repo.execute', { root: repoDir, args: ['checkout', '--', 'notes.txt'] })
   })
 
+  it('stashes and restores untracked files alongside tracked changes', async () => {
+    const root = worktreeDir
+    const file = path.join(root, 'new [1].txt')
+    const tracked = path.join(root, 'notes.txt')
+    await fs.writeFile(file, 'draft\n')
+    await fs.appendFile(tracked, 'added line\n')
+    await rpc(
+      'repo.execute',
+      { root, args: ['stash', 'push', '-u', '-m', 'UI changes'] },
+    )
+
+    expect(git(
+      root,
+      'status',
+      '--porcelain',
+    )).toBe('')
+    await rpc('repo.execute', { root, args: ['stash', 'pop', 'stash@{0}'] })
+
+    expect(await fs.readFile(file, 'utf8')).toBe('draft\n')
+    expect(await fs.readFile(tracked, 'utf8')).toContain('added line')
+  })
+
   it('reads and resolves merge conflicts atomically and stages the file', async () => {
     git(repoDir, 'switch', '-c', 'conflict-a')
     await fs.writeFile(path.join(repoDir, 'conflict.txt'), 'alpha\n')
