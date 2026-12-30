@@ -5,7 +5,7 @@ import {
   type Resolution,
 } from '@git3/contracts'
 import { ArrowLeft, ChevronLeft, ChevronRight, Check, Eye, Pencil, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useViewerShortcuts } from '../../components/ui/useViewerShortcuts'
 
 const CONTEXT_LINES = 4
@@ -33,11 +33,15 @@ function getContextWindow(fullText: string, block: ConflictBlock) {
 
 export function ConflictPane({
   session,
+  initialChoices,
+  onChoicesChange,
   backLabel = 'Graph',
   onClose,
   onSave,
 }: {
   session: ConflictSession
+  initialChoices?: (Resolution | null)[]
+  onChoicesChange?: (choices: (Resolution | null)[]) => void
   backLabel?: string
   onClose: () => void
   onSave: (choices: Resolution[]) => void
@@ -45,11 +49,11 @@ export function ConflictPane({
   const { blocks } = session
   const containerRef = useRef<HTMLElement | null>(null)
   const [paneWidth, setPaneWidth] = useState(960)
-  const [choices, setChoices] = useState<Array<Resolution | null>>(() =>
-    Array.from({ length: blocks.length }, () => null),
+  const [choices, setChoices] = useState<(Resolution | null)[]>(
+    () => initialChoices ?? Array.from({ length: blocks.length }, () => null),
   )
-  const [index, setIndex] = useState(0)
-  const [preview, setPreview] = useState(false)
+  const [index, setIndex] = useState(() => Math.max(0, choices.indexOf(null)))
+  const [preview, setPreview] = useState(() => !choices.includes(null))
 
   useLayoutEffect(() => {
     const el = containerRef.current
@@ -79,12 +83,6 @@ export function ConflictPane({
     return () => observer.disconnect()
   }, [index, preview, paneWidth])
 
-  useEffect(() => {
-    setChoices(Array.from({ length: session.blocks.length }, () => null))
-    setIndex(0)
-    setPreview(false)
-  }, [session.path, session.originalHash, session.blocks.length])
-
   useViewerShortcuts(containerRef, onClose)
 
   const resolvedCount = choices.filter((c) => c !== null).length
@@ -102,6 +100,7 @@ export function ConflictPane({
     )
 
     setChoices(next)
+    onChoicesChange?.(next)
     const following = next.indexOf(null, index + 1)
     const nextUnresolved = following < 0 ? next.indexOf(null) : following
 

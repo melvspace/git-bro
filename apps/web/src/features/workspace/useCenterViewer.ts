@@ -1,130 +1,254 @@
-import type { Change, ConflictSession, Resolution } from '@git3/contracts'
-import { useCallback, useState } from 'react'
+import type { Change, ConflictSession, Resolution, WorkingTree } from '@git3/contracts'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { confirmAction } from '../../state/dialog-store'
-import { notify } from '../../state/toast-store'
+
+type FilePreview = {
+  readonly path: string
+  readonly change?: Change
+}
+
+type LoadedPreview =
+  | (FilePreview & { readonly kind: 'diff'; readonly diff: string })
+  | (FilePreview & {
+      readonly kind: 'conflict'
+      readonly change: Change
+      readonly session: ConflictSession
+    })
+  | (FilePreview & { readonly kind: 'manual'; readonly change: Change })
 
 export type CenterViewState =
-  | { readonly kind: 'diff'; readonly path: string; readonly diff: string; readonly change?: Change }
-  | { readonly kind: 'conflict'; readonly change: Change; readonly session: ConflictSession }
+  | LoadedPreview
+  | (FilePreview & { readonly kind: 'loading' })
+  | (FilePreview & {
+      readonly kind: 'error'
+      readonly message: string
+      readonly retry: () => void
+    })
+
+interface ConflictDraft {
+  readonly hash: string
+  readonly entries: string
+  readonly choices: (Resolution | null)[]
+}
 
 export function useCenterViewer({
   repoPath,
+  tree,
   perform,
+  onFinished,
 }: {
   repoPath: string
+  tree?: WorkingTree
   perform: (task: () => Promise<void>) => Promise<void>
+  onFinished: () => void
 }) {
   const [centerView, setCenterView] = useState<CenterViewState | null>(null)
+  const generation = useRef(0)
+  const drafts = useRef(new Map<string, ConflictDraft>())
 
   const closeCenterView = useCallback(() => {
+    generation.current += 1
     setCenterView(null)
   }, [])
 
-  const openDiff = useCallback(
-    async (filePath: string, loadDiff: () => Promise<string>, change?: Change) => {
-      try {
-        const diff = await loadDiff()
-        setCenterView({ kind: 'diff', path: filePath, diff, change })
-      } catch (err) {
-        notify(err)
-      }
+  useEffect(
+    () => () => {
+      generation.current += 1
     },
     [],
   )
 
-  const openConflict = useCallback(
-    async (change: Change) => {
-      try {
-        const session = await api.readConflict(repoPath, change)
-        if (!session) {
-          const answer = await confirmAction({
-            title: 'Stage the current resolution?',
-            description: `No editable text conflict was found in ${change.path}. Check the file or deletion in your editor before staging.`,
-            confirm: 'Stage resolution',
-          })
-          if (answer) {
-            await perform(async () => {
-              await api.stageFiles(repoPath, [change])
-            })
-          }
-          return
-        }
-        setCenterView({ kind: 'conflict', change, session })
-      } catch (err) {
-        notify(err)
-      }
-    },
-    [repoPath, perform],
+  const openPreview = useCallback(async function load(
+    file: FilePreview,
+    read: () => Promise<LoadedPreview>,
+    background = false,
+  ) {
+    const token = ++generation.current
+
+    if (!background) setCenterView({ ...file, kind: 'loading' })
+
+    try {
+      const preview = await read()
+
+      if (token === generation.current) setCenterView(preview)
+    } catch (err) {
+      if (token !== generation.current) return
+
+      setCenterView({
+        ...file,
+        kind: 'error',
+        message: err instanceof Error ? err.message : String(err),
+        retry: () => void load(file, read),
+      })
+    }
+  }, [])
+
+  const openDiff = useCallback(
+    (path: string, loadDiff: () => Promise<string>, change?: Change, background = false) =>
+      openPreview(
+        { path, change },
+        async () => ({ kind: 'diff', path, change, diff: await loadDiff() }),
+        background,
+      ),
+    [openPreview],
   )
 
+  const openConflict = useCallback(
+    (change: Change) =>
+      openPreview({ path: change.path, change }, async () => {
+        const session = await api.readConflict(repoPath, change)
+
+        return session
+          ? { kind: 'conflict', path: change.path, change, session }
+          : { kind: 'manual', path: change.path, change }
+      }),
+    [repoPath, openPreview],
+  )
+
+  const finish = useCallback(() => {
+    closeCenterView()
+    onFinished()
+  }, [closeCenterView, onFinished])
+
+  const refreshWorkingView = useEffectEvent(async (snapshot: WorkingTree) => {
+    const unresolved = new Set(
+      snapshot.unstaged
+        .filter((file) => file.status === 'U')
+        .map((file) => file.path),
+    )
+
+    for (const path of drafts.current.keys()) {
+      if (!unresolved.has(path)) drafts.current.delete(path)
+    }
+
+    if (centerView?.kind !== 'diff' || !centerView.change) return
+
+    const files = centerView.change.staged ? snapshot.staged : snapshot.unstaged
+    const change = files.find((file) => file.path === centerView.path)
+
+    if (!change || change.status === 'U') {
+      finish()
+
+      return
+    }
+
+    await openDiff(
+      change.path,
+      () => api.workingDiff(repoPath, change),
+      change,
+      true,
+    )
+  })
+
+  useEffect(() => {
+    if (tree) void refreshWorkingView(tree)
+  }, [tree])
+
   const moveFiles = useCallback(
-    async (files: readonly Change[]) => {
-      if (files.length === 0) return
-      if (files[0]!.status === 'U') {
-        await openConflict(files[0]!)
-        return
+    async (files: readonly Change[], onMoved?: () => void) => {
+      const first = files[0]
+
+      if (!first) return
+
+      if (first.status === 'U' && centerView?.kind !== 'manual') {
+        return openConflict(first)
       }
-      const verb = files[0]!.staged ? 'Unstage' : 'Stage'
+
       if (files.length > 100) {
+        const verb = first.staged ? 'Unstage' : 'Stage'
         const answer = await confirmAction({
           title: `${verb} ${files.length} files?`,
           description: repoPath,
           confirm: verb,
         })
+
         if (!answer) return
       }
+
+      const token = generation.current
+
       await perform(async () => {
         await api.stageFiles(repoPath, files)
-      })
-      setCenterView((prev) => {
-        if (!prev?.change) return prev
-        return files.some((f) => f.path === prev.change!.path && f.staged === prev.change!.staged)
-          ? null
-          : prev
+
+        if (
+          token === generation.current &&
+          centerView?.change &&
+          files.some((file) => file.path === centerView.path)
+        ) {
+          if (onMoved) onMoved()
+          else finish()
+        }
       })
     },
-    [repoPath, openConflict, perform],
+    [repoPath, openConflict, perform, centerView, finish],
   )
 
   const applyDiffSelection = useCallback(
     async (selectedLines: number[]) => {
       if (centerView?.kind !== 'diff' || !centerView.change) return
+
       const { change, diff } = centerView
-      if (selectedLines.length === 0) {
-        await moveFiles([change])
-        return
-      }
+
+      if (!selectedLines.length) return moveFiles([change])
+
+      const token = generation.current
+
       await perform(async () => {
         await api.applyLines(repoPath, diff, selectedLines, change)
-        const updatedDiff = await api.workingDiff(repoPath, change)
-        if (updatedDiff.trim().length === 0) {
-          setCenterView(null)
+
+        if (token !== generation.current) return
+
+        const updated = await api.workingDiff(repoPath, change)
+
+        if (token !== generation.current) return
+
+        if (updated.trim()) {
+          setCenterView({ ...centerView, diff: updated })
         } else {
-          setCenterView({ kind: 'diff', path: change.path, diff: updatedDiff, change })
+          finish()
         }
       })
     },
-    [centerView, moveFiles, perform, repoPath],
+    [centerView, moveFiles, perform, repoPath, finish],
   )
 
-  const saveConflictChoices = useCallback(
-    async (choices: Resolution[]) => {
-      if (centerView?.kind !== 'conflict') return
-      const { change, session } = centerView
-      setCenterView(null)
-      await perform(async () => {
-        await api.saveConflict({
-          root: repoPath,
-          change,
-          choices,
-          entries: session.entries,
-          originalHash: session.originalHash,
-        })
+  const session = centerView?.kind === 'conflict' ? centerView.session : null
+  const draft = session && drafts.current.get(session.path)
+  const initialChoices =
+    draft && draft.hash === session?.originalHash && draft.entries === session.entries
+      ? draft.choices
+      : undefined
+
+  const rememberChoices = (choices: (Resolution | null)[]) => {
+    if (!session) return
+
+    drafts.current.set(session.path, {
+      hash: session.originalHash,
+      entries: session.entries,
+      choices,
+    })
+  }
+
+  const saveConflictChoices = async (choices: Resolution[]) => {
+    if (centerView?.kind !== 'conflict') return
+
+    const { change, session } = centerView
+    const token = generation.current
+
+    await perform(async () => {
+      await api.saveConflict({
+        root: repoPath,
+        change,
+        choices,
+        entries: session.entries,
+        originalHash: session.originalHash,
       })
-    },
-    [centerView, perform, repoPath],
-  )
+      drafts.current.delete(change.path)
+
+      if (token === generation.current) finish()
+    })
+  }
 
   return {
     centerView,
@@ -133,6 +257,8 @@ export function useCenterViewer({
     openConflict,
     moveFiles,
     applyDiffSelection,
+    initialChoices,
+    rememberChoices,
     saveConflictChoices,
   }
 }

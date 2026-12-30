@@ -7,7 +7,7 @@ import {
   type Worktree,
 } from '@git3/contracts'
 import { AlertCircle, FolderX, Loader2, RefreshCw } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { ProgressLine } from '../../components/ui/ProgressLine'
 import { useTabsStore } from '../../state/tabs-store'
@@ -17,7 +17,6 @@ import { ChangesSidebar } from '../changes/ChangesSidebar'
 import { ConflictPane } from '../conflict/ConflictPane'
 import { CommitDetailsPanel } from '../details/CommitDetailsPanel'
 import { ComparisonPanel } from '../details/ComparisonPanel'
-import { DiffPane } from '../diff/DiffPane'
 import { HistoryPanel, type HistoryPanelHandle } from '../history/HistoryPanel'
 import { ReferencePanel } from '../refs/ReferencePanel'
 import type { WorkspaceShortcutHandlers } from '../shell/useGlobalShortcuts'
@@ -27,11 +26,18 @@ import {
   openStashMenu,
   type GitMenuCallbacks,
 } from './git-menus'
+import { PreviewStatus } from './PreviewStatus'
 import { useBranchActions } from './useBranchActions'
 import { useCenterViewer } from './useCenterViewer'
 import { WorkspaceActionBar } from './WorkspaceActionBar'
 import { COMPACT_PANELS_WIDTH, SINGLE_PANE_WIDTH, WorkspacePanels } from './WorkspacePanels'
 import { WorkspaceToolbar } from './WorkspaceToolbar'
+
+const DiffPane = lazy(async () => {
+  const module = await import('../diff/DiffPane')
+
+  return { default: module.DiffPane }
+})
 
 type RightPaneMode =
   | { readonly kind: 'changes' }
@@ -147,8 +153,13 @@ export function Workspace({
     setAmend(false)
   }, [repo?.currentRef, repo?.head])
 
-  const viewer = useCenterViewer({ repoPath: path, perform })
-
+  const finishPreview = useCallback(() => setSingleDetails(true), [])
+  const viewer = useCenterViewer({
+    repoPath: path,
+    tree: repo?.tree,
+    perform,
+    onFinished: finishPreview,
+  })
   const { closeCenterView } = viewer
 
   const clearSelection = useCallback(() => {
@@ -283,13 +294,8 @@ export function Workspace({
 
   const selectedCommitId = rightMode.kind === 'commit' ? rightMode.commit.id : null
   const refsOpen = panelWidth < COMPACT_PANELS_WIDTH ? overlay : showRefs
-  const activeDiffPath = viewer.centerView?.kind === 'diff' ? viewer.centerView.path : null
-  const activeWorkingChange =
-    viewer.centerView?.kind === 'diff' && viewer.centerView.change
-      ? { path: viewer.centerView.change.path, staged: viewer.centerView.change.staged }
-      : viewer.centerView?.kind === 'conflict'
-        ? { path: viewer.centerView.change.path, staged: false }
-        : null
+  const activeDiffPath = viewer.centerView?.path
+  const activeWorkingChange = viewer.centerView?.change
   const backLabel = singlePane
     ? rightMode.kind === 'commit'
       ? 'Commit'
@@ -430,31 +436,65 @@ export function Workspace({
                 selectedCommitId={selectedCommitId}
                 onSelect={pickCommit}
                 onMenu={(commit, pos) => openCommitMenu(repo, commit, pos, menuCallbacks)}
-                onRefMenu={(refName, pos) => openReferenceMenu(repo, refName, pos, menuCallbacks)}
+                onRefMenu={(refName, pos) =>
+                  openReferenceMenu(
+                    repo,
+                    refName,
+                    pos,
+                    menuCallbacks,
+                  )
+                }
                 onBranch={(refName) => void branchActions.activateBranch(refName)}
                 onDrop={branchActions.handleRevisionDrop}
               />
             </div>
 
             {viewer.centerView?.kind === 'diff' && (
-              <DiffPane
-                path={viewer.centerView.path}
-                diff={viewer.centerView.diff}
-                change={viewer.centerView.change}
-                backLabel={backLabel}
-                onClose={handleCloseCenterView}
-                onApply={(lines) => void viewer.applyDiffSelection(lines)}
-              />
+              <Suspense
+                fallback={
+                  <PreviewStatus
+                    view={{ kind: 'loading', path: viewer.centerView.path }}
+                    backLabel={backLabel}
+                    onClose={handleCloseCenterView}
+                  />
+                }
+              >
+                <DiffPane
+                  path={viewer.centerView.path}
+                  diff={viewer.centerView.diff}
+                  change={viewer.centerView.change}
+                  backLabel={backLabel}
+                  onClose={handleCloseCenterView}
+                  onApply={(lines) => void viewer.applyDiffSelection(lines)}
+                />
+              </Suspense>
             )}
 
             {viewer.centerView?.kind === 'conflict' && (
               <ConflictPane
                 session={viewer.centerView.session}
+                initialChoices={viewer.initialChoices}
+                onChoicesChange={viewer.rememberChoices}
                 backLabel={backLabel}
                 onClose={handleCloseCenterView}
                 onSave={(choices) => void viewer.saveConflictChoices(choices)}
               />
             )}
+
+            {viewer.centerView &&
+              viewer.centerView.kind !== 'conflict' &&
+              viewer.centerView.kind !== 'diff' && (
+                <PreviewStatus
+                  view={viewer.centerView}
+                  backLabel={backLabel}
+                  onClose={handleCloseCenterView}
+                  onStage={() => {
+                    if (viewer.centerView?.kind === 'manual') {
+                      void viewer.moveFiles([viewer.centerView.change])
+                    }
+                  }}
+                />
+              )}
           </div>
         }
         details={
