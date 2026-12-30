@@ -1,7 +1,8 @@
 import { Download, FolderOpen } from 'lucide-react'
 import { AppMark } from '../../components/ui/AppMark'
+import { ProgressLine } from '../../components/ui/ProgressLine'
 import { RepositoryTabs } from './RepositoryTabs'
-import { ScaleMenu } from './ScaleMenu'
+import { ScaleControl } from './ScaleControl'
 
 export function TopBar({
   paths,
@@ -33,11 +34,13 @@ export function TopBar({
       <div className="flex h-[42px] items-center">
         <button
           type="button"
+          title="Home"
+          aria-current={active === null ? 'page' : undefined}
           onClick={onHome}
-          className="inline-flex h-full shrink-0 items-center gap-2 px-3 text-[13px] font-bold tracking-tight text-ink hover:bg-hover cursor-pointer"
+          className="inline-flex h-full shrink-0 cursor-pointer items-center gap-2 px-3 font-bold tracking-tight text-ink hover:bg-hover aria-current-page:bg-raised"
         >
           <AppMark size={19} />
-          <span>GIT3</span>
+          <span className="hidden min-[440px]:inline">GIT3</span>
         </button>
 
         <div className="h-full w-px shrink-0 bg-edge" />
@@ -50,18 +53,21 @@ export function TopBar({
           onClose={onClose}
           onMove={onMove}
           onNewTab={onHome}
+          isMac={isMac}
         />
 
         <div className="h-5 w-px shrink-0 bg-edge" />
 
         <div className="flex shrink-0 items-center gap-0.5 px-1.5">
-          <ScaleMenu isMac={isMac} />
+          <ScaleControl isMac={isMac} />
 
           <button
             type="button"
-            title="Open repository"
+            title={`Open repository (${isMac ? 'Cmd' : 'Ctrl'}+O)`}
+            aria-label="Open repository"
+            disabled={busy}
             onClick={onOpen}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-ink hover:bg-hover min-[650px]:px-2.5 cursor-pointer"
+            className="button-plain hidden px-2 min-[380px]:inline-flex min-[650px]:px-2.5"
           >
             <FolderOpen size={16} className="text-muted" />
             <span className="hidden min-[650px]:inline">Open</span>
@@ -69,8 +75,10 @@ export function TopBar({
           <button
             type="button"
             title="Clone repository"
+            aria-label="Clone repository"
+            disabled={busy}
             onClick={onClone}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-ink hover:bg-hover min-[650px]:px-2.5 cursor-pointer"
+            className="button-plain hidden px-2 min-[380px]:inline-flex min-[650px]:px-2.5"
           >
             <Download size={16} className="text-muted" />
             <span className="hidden min-[650px]:inline">Clone</span>
@@ -78,13 +86,7 @@ export function TopBar({
         </div>
       </div>
 
-      {busy ? (
-        <div className="relative h-[2px] w-full overflow-hidden bg-edge">
-          <div className="animate-indeterminate absolute inset-y-0 w-1/3 bg-accent" />
-        </div>
-      ) : (
-        <div className="h-px w-full bg-edge" />
-      )}
+      <ProgressLine active={busy} label="Opening repository" />
     </header>
   )
 }
