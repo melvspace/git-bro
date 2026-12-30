@@ -160,11 +160,16 @@ export const HistoryPanel = forwardRef<
   const handleSelectRow = useCallback(
     (row: GraphRow) => {
       onSelect(row.commit)
+
       if (geometry && geometry.maxOffset > 0 && hScrollRef.current) {
-        const target = revealGraphLane(geometry, row.lane, graphOffset)
+        const target = revealGraphLane(
+          geometry,
+          row.lane,
+          graphOffset,
+        )
+
         if (target !== graphOffset) {
           hScrollRef.current.scrollTo({ left: target, behavior: 'smooth' })
-          setGraphOffset(target)
         }
       }
     },
