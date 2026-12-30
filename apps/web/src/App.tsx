@@ -4,7 +4,7 @@ import { getDesktopBridge, isMacPlatform, loadBootstrap } from './api/bridge'
 import { api } from './api/client'
 import { ContextMenuHost } from './components/ui/ContextMenuHost'
 import { PromptDialogHost } from './components/ui/PromptDialogHost'
-import { ToastHost } from './components/ui/ToastHost'
+import { StatusMessage } from './components/ui/StatusMessage'
 import { HomeView } from './features/shell/HomeView'
 import { RepositoryDropOverlay } from './features/shell/RepositoryDropOverlay'
 import { TopBar } from './features/shell/TopBar'
@@ -13,10 +13,11 @@ import {
   type WorkspaceShortcutHandlers,
 } from './features/shell/useGlobalShortcuts'
 import { Workspace } from './features/workspace/Workspace'
+import { WorkspaceStatusBar } from './features/workspace/WorkspaceStatusBar'
 import { promptUser } from './state/dialog-store'
 import { usePreferencesStore } from './state/preferences-store'
 import { computeTabLabels, useTabsStore } from './state/tabs-store'
-import { notify } from './state/toast-store'
+import { notify, useToastStore } from './state/toast-store'
 
 export function App() {
   const [ready, setReady] = useState(false)
@@ -96,6 +97,10 @@ export function App() {
       await openRepository(undefined, remote)
     }
   }, [openRepository])
+
+  useEffect(() => {
+    useToastStore.getState().clear()
+  }, [active])
 
   const openWorktree = useCallback(
     async (wt: Worktree) => {
@@ -194,7 +199,11 @@ export function App() {
 
       <ContextMenuHost />
       <PromptDialogHost />
-      <ToastHost />
+      <StatusMessage>
+        {active && snapshots[active] && (
+          <WorkspaceStatusBar path={active} repo={snapshots[active]} />
+        )}
+      </StatusMessage>
     </RepositoryDropOverlay>
   )
 }

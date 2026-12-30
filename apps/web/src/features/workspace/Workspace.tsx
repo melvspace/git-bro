@@ -27,7 +27,6 @@ import {
   SINGLE_PANE_WIDTH,
   WorkspacePanels,
 } from './WorkspacePanels'
-import { WorkspaceStatusBar } from './WorkspaceStatusBar'
 import { WorkspaceToolbar } from './WorkspaceToolbar'
 
 type RightPaneMode =
@@ -447,8 +446,6 @@ export function Workspace({
           )
         }
       />
-
-      <WorkspaceStatusBar path={path} repo={repo} />
 
       {branchActions.pushDialog && (
         <PushDialog

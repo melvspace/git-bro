@@ -1,8 +1,7 @@
 import type { FileStat } from '@git3/contracts'
 import { ClipboardCopy, Copy, FileDiff, FileText } from 'lucide-react'
 import { openContextMenu, type MenuActionItem } from '../../state/menu-store'
-import { notify } from '../../state/toast-store'
-import { copyText, posixBasename } from '../../utils/paths'
+import { copyWithNotice, posixBasename } from '../../utils/paths'
 import { FileLabel } from './FileLabel'
 
 export function openFileContextMenu({
@@ -32,14 +31,14 @@ export function openFileContextMenu({
         icon: Copy,
         dividerBefore: true,
         onSelect: () => {
-          void copyText(path).then(() => notify('Copied to clipboard'))
+          void copyWithNotice(path)
         },
       },
       {
         label: 'Copy file name',
         icon: ClipboardCopy,
         onSelect: () => {
-          void copyText(posixBasename(path)).then(() => notify('Copied to clipboard'))
+          void copyWithNotice(posixBasename(path))
         },
       },
     ],

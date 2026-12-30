@@ -28,9 +28,8 @@ import {
 } from 'lucide-react'
 import { promptUser } from '../../state/dialog-store'
 import { openContextMenu, type MenuActionItem } from '../../state/menu-store'
-import { notify } from '../../state/toast-store'
 import { THEME_COLORS } from '../../utils/colors'
-import { copyText } from '../../utils/paths'
+import { copyWithNotice } from '../../utils/paths'
 import {
   dropActionLabel,
   operationIcon,
@@ -46,10 +45,6 @@ export interface GitMenuCallbacks {
   readonly showRefHistory: (ref: string) => void
   readonly activateBranch: (ref: string) => Promise<void>
   readonly viewStash: (stash: string) => Promise<void>
-}
-
-function copyWithNotice(text: string) {
-  void copyText(text).then(() => notify('Copied to clipboard'))
 }
 
 function buildIntegrationActions(

@@ -1,8 +1,8 @@
 import { create } from 'zustand'
 
 export interface ToastMessage {
-  readonly id: number
   readonly text: string
+  readonly error: boolean
 }
 
 interface ToastState {
@@ -11,24 +11,15 @@ interface ToastState {
   clear: () => void
 }
 
-let nextId = 1
-let dismissTimer: ReturnType<typeof setTimeout> | null = null
-
 export const useToastStore = create<ToastState>((set) => ({
   current: null,
   show: (message) => {
-    const text = message instanceof Error ? message.message : String(message)
-    const id = nextId++
-    if (dismissTimer) clearTimeout(dismissTimer)
-    set({ current: { id, text } })
-    dismissTimer = setTimeout(() => {
-      set((state) => (state.current?.id === id ? { current: null } : state))
-    }, 4500)
+    const error = message instanceof Error
+    const text = error ? message.message : String(message)
+
+    set({ current: { text, error } })
   },
-  clear: () => {
-    if (dismissTimer) clearTimeout(dismissTimer)
-    set({ current: null })
-  },
+  clear: () => set({ current: null }),
 }))
 
 export function notify(message: unknown) {
