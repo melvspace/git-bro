@@ -288,7 +288,7 @@ export function PierreDiffView({
                         const { role, headerText, hunk } = annotation.metadata
 
                         return (
-                          <div className="flex h-7 min-w-0 items-center gap-2 px-2.5 font-sans">
+                          <div className="desktop-toolbar flex h-7 min-w-0 items-center gap-2 pl-2.5 font-sans">
                             {role !== 'split-right' && (
                               <span
                                 title={headerText}
@@ -304,7 +304,7 @@ export function PierreDiffView({
                                   event.stopPropagation()
                                   onStageIndices(hunk.changes)
                                 }}
-                                className="button-plain ml-auto h-6 gap-1 bg-raised px-2 text-[11px]"
+                                className="button-plain ml-auto gap-1 bg-raised px-2.5 text-[11px]"
                               >
                                 {staged ? <Minus size={12} /> : <Plus size={12} />}
                                 <span>{verb} hunk</span>

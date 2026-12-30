@@ -108,12 +108,12 @@ export function DiffPane({
       aria-label="File diff"
       className="flex h-full min-w-0 flex-1 flex-col bg-base"
     >
-      <div className="flex h-[38px] shrink-0 items-center gap-1 bg-panel px-2">
+      <div className="desktop-toolbar flex h-[38px] shrink-0 items-center bg-panel">
         <button
           type="button"
           title={`Back to ${backLabel.toLowerCase()} (Esc)`}
           onClick={onClose}
-          className="button-plain h-7 gap-1 px-2 text-[12px] text-silver"
+          className="button-plain gap-1 px-2.5 text-[12px] text-silver"
         >
           <ArrowLeft size={14} />
           <span>{backLabel}</span>
@@ -134,13 +134,13 @@ export function DiffPane({
           onClick={() => {
             void copyWithNotice(path, 'Copied path')
           }}
-          className="icon-button"
+          className="icon-button w-8"
         >
           <Copy size={13} />
         </button>
 
         {paneWidth > 520 && hasText && (
-          <span className="flex shrink-0 items-center gap-2 pr-1 font-mono text-[12px] tabular-nums">
+          <span className="flex shrink-0 items-center gap-2 px-1 font-mono text-[12px] tabular-nums">
             <span className="text-green">+{patch.insertions}</span>
             <span className="text-accent">-{patch.deletions}</span>
           </span>
@@ -152,7 +152,7 @@ export function DiffPane({
             title={wrap ? 'Disable line wrap' : 'Wrap long lines'}
             aria-pressed={wrap}
             onClick={toggleWrap}
-            className="icon-button aria-pressed:bg-raised aria-pressed:text-accent"
+            className="icon-button w-8 aria-pressed:bg-raised aria-pressed:text-accent"
           >
             <WrapText size={14} />
           </button>
@@ -163,14 +163,14 @@ export function DiffPane({
             type="button"
             title={sideBySide ? 'Switch to unified view' : 'Switch to side-by-side view'}
             onClick={toggleLayout}
-            className="button-plain h-7 px-2 text-[12px]"
+            className="button-plain px-2.5 text-[12px]"
           >
             {sideBySide ? <Rows2 size={14} /> : <Columns2 size={14} />}
             <span>{sideBySide ? 'Unified' : 'Side by side'}</span>
           </button>
         )}
 
-        <button type="button" title="Close diff" onClick={onClose} className="icon-button">
+        <button type="button" title="Close diff" onClick={onClose} className="icon-button w-8">
           <X size={15} />
         </button>
       </div>
@@ -235,7 +235,7 @@ export function DiffPane({
                 aria-keyshortcuts="Alt+ArrowLeft"
                 disabled={!navigation.previous}
                 onClick={navigation.previous}
-                className="icon-button"
+                className="icon-button w-8"
               >
                 <ChevronLeft size={16} />
               </button>
@@ -248,7 +248,7 @@ export function DiffPane({
                 aria-keyshortcuts="Alt+ArrowRight"
                 disabled={!navigation.next}
                 onClick={navigation.next}
-                className="icon-button"
+                className="icon-button w-8"
               >
                 <ChevronRight size={16} />
               </button>

@@ -337,13 +337,13 @@ export const HistoryPanel = forwardRef<
           loading ? (
             <Loader2 size={14} className="animate-spin text-muted" />
           ) : (
-            <div className="flex items-center gap-1.5">
+            <div className="desktop-toolbar flex h-full items-center gap-1.5">
               {geometry?.canToggleFit && (
                 <button
                   type="button"
                   title={fitGraph ? 'Restore graph width' : `Fit all ${lanes} lanes`}
                   onClick={toggleFitGraph}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded hover:bg-hover cursor-pointer"
+                  className="icon-button w-7"
                 >
                   {fitGraph ? (
                     <UnfoldHorizontal size={15} className="text-accent" />

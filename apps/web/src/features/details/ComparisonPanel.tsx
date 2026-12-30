@@ -47,14 +47,14 @@ export function ComparisonPanel({
       aria-label="Comparison"
       className="flex h-full min-w-0 flex-col overflow-y-auto bg-panel"
     >
-      <div className="flex h-[38px] shrink-0 items-center gap-2 px-3">
+      <div className="desktop-toolbar flex h-[38px] shrink-0 items-center pl-3">
         <GitCompareArrows size={16} className="shrink-0 text-blue" />
-        <h2 className="min-w-0 flex-1 font-semibold">Compare changes</h2>
+        <h2 className="ml-2 min-w-0 flex-1 font-semibold">Compare changes</h2>
         <button
           type="button"
           title="Close comparison"
           onClick={onClose}
-          className="icon-button"
+          className="icon-button w-8"
         >
           <X size={16} />
         </button>

@@ -47,11 +47,11 @@ export function CommitDetailsPanel({
       aria-label="Commit details"
       className="flex h-full min-w-0 flex-col overflow-y-auto bg-panel"
     >
-      <div className="flex h-[38px] shrink-0 items-center gap-2 px-3">
+      <div className="desktop-toolbar flex h-[38px] shrink-0 items-center pl-3">
         <GitCommitHorizontal size={17} className="shrink-0 text-blue" />
         <span
           title={commit.id}
-          className="min-w-0 flex-1 truncate font-mono text-[12px] text-blue select-text"
+          className="ml-2 min-w-0 flex-1 truncate font-mono text-[12px] text-blue select-text"
         >
           {commit.id.slice(0, 12)}
         </span>
@@ -59,7 +59,7 @@ export function CommitDetailsPanel({
           type="button"
           title="Copy commit hash"
           onClick={() => copyWithNotice(commit.id, 'Copied commit hash')}
-          className="icon-button"
+          className="icon-button w-8"
         >
           <Copy size={14} />
         </button>
@@ -68,7 +68,7 @@ export function CommitDetailsPanel({
           title="Working tree"
           aria-label="Close commit details"
           onClick={onClose}
-          className="icon-button"
+          className="icon-button w-8"
         >
           <X size={16} />
         </button>

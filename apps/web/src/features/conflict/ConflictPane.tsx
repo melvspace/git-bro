@@ -228,12 +228,12 @@ export function ConflictPane({
       }}
       className="flex h-full min-w-0 flex-1 flex-col overflow-y-auto bg-base outline-none"
     >
-      <div className="flex h-[38px] shrink-0 items-center gap-1 bg-panel px-2">
+      <div className="desktop-toolbar flex h-[38px] shrink-0 items-center bg-panel">
         <button
           type="button"
           title={`Back to ${backLabel.toLowerCase()} (Esc)`}
           onClick={onClose}
-          className="button-plain h-7 gap-1 px-2 text-[12px] text-silver"
+          className="button-plain gap-1 px-2.5 text-[12px] text-silver"
         >
           <ArrowLeft size={14} />
           <span>{backLabel}</span>
@@ -252,7 +252,7 @@ export function ConflictPane({
           <button
             type="button"
             onClick={() => setPreview((p) => !p)}
-            className="button-plain h-7 px-2 text-[12px]"
+            className="button-plain px-2.5 text-[12px]"
           >
             {preview ? <Pencil size={14} /> : <Eye size={14} />}
             <span>{preview ? 'Edit choices' : 'Preview'}</span>
@@ -263,7 +263,7 @@ export function ConflictPane({
           type="button"
           title="Close conflict editor"
           onClick={onClose}
-          className="icon-button"
+          className="icon-button w-8"
         >
           <X size={15} />
         </button>
@@ -295,13 +295,13 @@ export function ConflictPane({
         </div>
       ) : (
         <>
-          <div className="flex h-9 shrink-0 items-center gap-0.5 border-b border-edge bg-panel px-1.5">
+          <div className="desktop-toolbar flex h-9 shrink-0 items-center border-b border-edge bg-panel">
             <button
               type="button"
               title="Previous conflict"
               disabled={index <= 0}
               onClick={() => setIndex((i) => Math.max(0, i - 1))}
-              className="icon-button size-6"
+              className="icon-button w-7"
             >
               <ChevronLeft size={16} />
             </button>
@@ -319,12 +319,12 @@ export function ConflictPane({
               title="Next conflict"
               disabled={index + 1 >= blocks.length}
               onClick={() => setIndex((i) => Math.min(blocks.length - 1, i + 1))}
-              className="icon-button size-6"
+              className="icon-button w-7"
             >
               <ChevronRight size={16} />
             </button>
 
-            <div className="ml-auto flex shrink-0 items-center gap-0.5">
+            <div className="ml-auto flex h-full shrink-0 items-center">
               {resolutions.map(({ choice, label, key }) => (
                 <button
                   key={choice}
@@ -334,7 +334,7 @@ export function ConflictPane({
                   title={`${label} (${key})${!ready ? ' · Shift-click for all unresolved conflicts' : ''}`}
                   onClick={(event) => choose(choice, event.shiftKey && !ready)}
                   className={[
-                    'button-plain h-7 px-1.5 text-[12px] aria-pressed:bg-hover',
+                    'button-plain px-1.5 text-[12px] aria-pressed:bg-hover',
                     choice === 'current'
                       ? 'text-blue'
                       : choice === 'incoming'

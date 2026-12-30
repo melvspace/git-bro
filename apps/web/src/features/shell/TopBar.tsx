@@ -31,13 +31,13 @@ export function TopBar({
 }) {
   return (
     <header className="shrink-0 bg-panel">
-      <div className="flex h-[42px] items-center">
+      <div className="desktop-toolbar flex h-[42px] items-center">
         <button
           type="button"
           title="Home"
           aria-current={active === null ? 'page' : undefined}
           onClick={onHome}
-          className="inline-flex h-full shrink-0 cursor-pointer items-center gap-2 px-3 font-bold tracking-tight text-ink hover:bg-hover aria-current-page:bg-raised"
+          className="inline-flex h-full shrink-0 cursor-pointer items-center gap-2 px-2 font-bold tracking-tight text-ink hover:bg-hover aria-current-page:bg-raised min-[440px]:px-3"
         >
           <AppMark size={19} />
           <span className="hidden min-[440px]:inline">GIT3</span>
@@ -58,7 +58,7 @@ export function TopBar({
 
         <div className="h-5 w-px shrink-0 bg-edge" />
 
-        <div className="flex shrink-0 items-center gap-0.5 px-1.5">
+        <div className="flex h-full shrink-0 items-center">
           <ScaleControl isMac={isMac} />
 
           <button

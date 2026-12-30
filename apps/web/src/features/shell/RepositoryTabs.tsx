@@ -193,10 +193,10 @@ export function RepositoryTabs({
               }}
               style={{ width: tabWidth }}
               className={[
-                'group flex h-full max-w-full shrink-0 items-center border-r border-r-base border-t-2 transition-colors',
+                'group relative flex h-full max-w-full shrink-0 items-stretch border-r border-r-base transition-colors',
                 selected
-                  ? 'border-t-accent bg-raised'
-                  : 'border-t-panel bg-panel hover:bg-raised/60',
+                  ? 'bg-raised hover:bg-hover/75 before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-accent'
+                  : 'bg-panel hover:bg-hover',
                 isDropTarget ? 'ring-1 ring-inset ring-accent' : '',
               ].join(' ')}
             >
@@ -232,12 +232,7 @@ export function RepositoryTabs({
                   e.stopPropagation()
                   onClose(tab)
                 }}
-                className={[
-                  'icon-button mr-1 size-6',
-                  selected
-                    ? ''
-                    : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
-                ].join(' ')}
+                className="icon-button w-7 enabled:hover:bg-border"
               >
                 <X size={14} />
               </button>
@@ -251,7 +246,7 @@ export function RepositoryTabs({
           title="List open repositories"
           aria-haspopup="menu"
           onClick={showTabs}
-          className="icon-button mx-0.5"
+          className="icon-button w-8"
         >
           <ChevronDown size={16} />
         </button>
@@ -261,7 +256,7 @@ export function RepositoryTabs({
           type="button"
           title={`New tab (${mod}+T)`}
           onClick={onNewTab}
-          className="icon-button mx-0.5"
+          className="icon-button w-8"
         >
           <Plus size={16} />
         </button>

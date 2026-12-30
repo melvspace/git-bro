@@ -167,13 +167,13 @@ export function WorkspaceToolbar({
   }
 
   return (
-    <div className="flex h-[44px] shrink-0 items-center gap-1 bg-panel px-2">
+    <div className="desktop-toolbar flex h-[44px] shrink-0 items-center bg-panel">
       <button
         type="button"
         title="Toggle references"
         aria-pressed={refsOpen}
         onClick={onToggleRefs}
-        className="icon-button size-8 aria-pressed:bg-raised aria-pressed:text-ink"
+        className="icon-button w-9 aria-pressed:bg-raised aria-pressed:text-ink"
       >
         <PanelLeft size={17} />
       </button>
@@ -189,7 +189,7 @@ export function WorkspaceToolbar({
 
       <div className="mx-1 h-5 w-px shrink-0 bg-edge" />
 
-      <div className="flex shrink-0 items-center gap-0.5">
+      <div className="flex h-full shrink-0 items-center">
         {tools.slice(0, visibleCount).map((tool) => {
           const Icon = tool.icon
           const label = tool.count ? `${tool.label} ${tool.count}` : tool.label
@@ -197,8 +197,8 @@ export function WorkspaceToolbar({
           const help = stash ? 'Stash all changes including untracked files' : label
 
           return (
-            <div key={tool.label} className="flex items-center">
-              {tool.dividerBefore && <div className="mx-1.5 h-5 w-px bg-edge" />}
+            <div key={tool.label} className="flex h-full items-center">
+              {tool.dividerBefore && <div className="mx-1 h-5 w-px bg-edge" />}
               <button
                 type="button"
                 title={tool.disabledReason ? `${label} · ${tool.disabledReason}` : help}
@@ -220,7 +220,7 @@ export function WorkspaceToolbar({
                   type="button"
                   title="Stash with description"
                   onClick={onNameStash}
-                  className="icon-button h-8 w-6"
+                  className="icon-button w-6"
                 >
                   <ChevronDown size={14} />
                 </button>
@@ -234,19 +234,19 @@ export function WorkspaceToolbar({
             title="More Git actions"
             aria-haspopup="menu"
             onClick={showMore}
-            className="icon-button size-8"
+            className="icon-button w-9"
           >
             <Ellipsis size={17} />
           </button>
         )}
       </div>
 
-      <div className="ml-auto flex shrink-0 items-center gap-1">
+      <div className="ml-auto flex h-full shrink-0 items-center">
         <button
           type="button"
           title="Refresh (F5)"
           onClick={onRefresh}
-          className="icon-button size-8"
+          className="icon-button w-9"
         >
           <RefreshCw size={15} />
         </button>
@@ -305,7 +305,7 @@ export function WorkspaceToolbar({
             }
             aria-pressed={showDetails && (!single || !changesSelected)}
             onClick={onToggleDetails}
-            className="icon-button size-8 aria-pressed:bg-raised aria-pressed:text-ink"
+            className="icon-button w-9 aria-pressed:bg-raised aria-pressed:text-ink"
           >
             <PanelRight size={17} />
           </button>

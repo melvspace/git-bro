@@ -152,8 +152,8 @@ export function ChangePane({
         dropHover ? 'ring-2 ring-inset ring-accent bg-accent/10' : '',
       ].join(' ')}
     >
-      <div className="flex h-[34px] shrink-0 items-center gap-1.5 border-b border-edge bg-raised/80 pl-3 pr-1.5">
-        <span className="min-w-0 truncate text-[13px] font-semibold">
+      <div className="desktop-toolbar flex h-9 shrink-0 items-center border-b border-edge bg-raised/80 pl-3">
+        <span className="mr-1.5 min-w-0 truncate text-[13px] font-semibold">
           {dropHover ? `Drop to ${verb.toLowerCase()}` : title}
         </span>
         <CountBadge
@@ -166,7 +166,7 @@ export function ChangePane({
             type="button"
             title="Clear selection"
             onClick={() => setSelectedPaths(new Set())}
-            className="icon-button size-6"
+            className="icon-button w-8"
           >
             <X size={14} />
           </button>
@@ -183,7 +183,7 @@ export function ChangePane({
                   : undefined
             }
             onClick={() => onMove(count > 0 ? selection : files)}
-            className="button-plain h-7 gap-1 px-2 text-[12px] text-silver enabled:hover:text-ink"
+            className="button-plain gap-1 px-3 text-[12px] text-silver enabled:hover:text-ink"
           >
             <ActionIcon size={13} />
             {count > 0 || filtered

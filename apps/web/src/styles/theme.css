@@ -77,6 +77,15 @@ body,
   }
 }
 
+.desktop-toolbar button {
+  height: 100%;
+  border-radius: 0;
+}
+
+.desktop-toolbar button:enabled:active {
+  background-color: var(--color-border);
+}
+
 :is(button, [role="button"], [role="separator"], [role="menuitem"], [tabindex="0"]):focus-visible {
   outline: 2px solid var(--color-blue);
   outline-offset: -2px;
