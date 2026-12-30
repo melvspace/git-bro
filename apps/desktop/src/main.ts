@@ -9,8 +9,11 @@ let server: RunningServer | null = null
 let mainWindow: BrowserWindow | null = null
 
 function resolveInitialCliPath(): string | null {
-  const args = process.argv.slice(app.isPackaged ? 1 : 2)
-  const candidate = args.find((arg) => !arg.startsWith('-'))
+  const positional = process.argv
+    .slice(1)
+    .filter((arg) => !arg.startsWith('-'))
+  const candidate = positional[app.isPackaged ? 0 : 1]
+
   return candidate ? path.resolve(candidate) : null
 }
 
