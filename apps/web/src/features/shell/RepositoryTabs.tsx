@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
+import { useKeepVisible } from '../../components/ui/useKeepVisible'
 import { openContextMenu } from '../../state/menu-store'
 import { THEME_COLORS } from '../../utils/colors'
 import { basename, copyWithNotice } from '../../utils/paths'
@@ -65,16 +66,12 @@ export function RepositoryTabs({
     return () => observer.disconnect()
   }, [])
 
-  useLayoutEffect(() => {
-    const scroller = scrollRef.current
-
-    if (!scroller || !active) return
-
-    const selected = scroller.querySelector<HTMLElement>('[aria-current="page"]')
-    selected?.parentElement?.scrollIntoView(
-      { block: 'nearest', inline: 'nearest' },
-    )
-  }, [active, paths, tabWidth, slots])
+  useKeepVisible(scrollRef, {
+    index: active ? paths.indexOf(active) : -1,
+    itemSize: tabWidth,
+    horizontal: true,
+    revealKey: active ?? undefined,
+  })
 
   const showTabs = (e: React.MouseEvent<HTMLButtonElement>) => {
     const rect = e.currentTarget.getBoundingClientRect()
@@ -150,7 +147,7 @@ export function RepositoryTabs({
             e.currentTarget.scrollLeft += e.deltaY
           }
         }}
-        className="flex h-full min-w-0 items-stretch overflow-x-auto overflow-y-hidden [scrollbar-width:none]"
+        className="flex h-full min-w-0 items-stretch overflow-x-auto overflow-y-hidden [overflow-anchor:none] [scrollbar-width:none]"
       >
         {paths.map((tab, index) => {
           const selected = tab === active

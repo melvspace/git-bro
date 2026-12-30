@@ -29,6 +29,7 @@ import {
 import { shortcutLabel } from '../../api/bridge'
 import { SearchField } from '../../components/ui/SearchField'
 import { SplitHandle } from '../../components/ui/SplitHandle'
+import { useKeepVisible } from '../../components/ui/useKeepVisible'
 import { usePreferencesStore } from '../../state/preferences-store'
 import type { RevisionDropHandler } from '../revisions/RevisionHandle'
 import { CommitRow } from './CommitRow'
@@ -148,6 +149,17 @@ export const HistoryPanel = forwardRef<
       if (hScrollRef.current) hScrollRef.current.scrollLeft = geometry.maxOffset
     }
   }, [geometry, graphOffset])
+
+  const selectedIndex = useMemo(
+    () => selectedCommitId && !error
+      ? rows.findIndex((row) => row.commit.id === selectedCommitId)
+      : -1,
+    [rows, selectedCommitId, error],
+  )
+  useKeepVisible(listScrollRef, {
+    index: selectedIndex,
+    itemSize: COMMIT_ROW_HEIGHT,
+  })
 
   const totalCount = rows.length + (nextOffset !== null ? 1 : 0)
   const virtualizer = useVirtualizer({
@@ -276,7 +288,7 @@ export const HistoryPanel = forwardRef<
   const refWidth = Math.max(50, Math.min(352, messageWidth * 0.46))
   const items = virtualizer.getVirtualItems()
   const selectedItem = items.find(
-    (item) => rows[item.index]?.commit.id === selectedCommitId,
+    (item) => item.index === selectedIndex,
   )
   const focusIndex = selectedItem?.index ?? virtualizer.range?.startIndex ?? 0
 
@@ -419,7 +431,7 @@ export const HistoryPanel = forwardRef<
               onScroll={handleVerticalScroll}
               onWheel={handleWheelPan}
               onKeyDown={moveFocus}
-              className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
+              className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden [overflow-anchor:none]"
             >
               <div
                 style={{
@@ -460,7 +472,7 @@ export const HistoryPanel = forwardRef<
                           row={rows[vRow.index]!}
                           refs={refsByCommit.get(rows[vRow.index]!.commit.id) ?? []}
                           viewport={viewport}
-                          selected={selectedCommitId === rows[vRow.index]!.commit.id}
+                          selected={vRow.index === selectedIndex}
                           focusable={vRow.index === focusIndex}
                           refWidth={refWidth}
                           showAuthor={showAuthor}
