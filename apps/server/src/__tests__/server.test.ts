@@ -3,21 +3,35 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Patch, type ConflictSession, type RepositorySnapshot } from '@git3/contracts'
+import {
+  Patch,
+  type ConflictSession,
+  type LogPage,
+  type RepositorySnapshot,
+} from '@git3/contracts'
 import { startServer, type RunningServer } from '../index.js'
 
 function git(cwd: string, ...args: string[]): string {
-  return execFileSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    env: {
-      ...process.env,
-      GIT_AUTHOR_NAME: 'Test Author',
-      GIT_AUTHOR_EMAIL: 'test@example.com',
-      GIT_COMMITTER_NAME: 'Test Author',
-      GIT_COMMITTER_EMAIL: 'test@example.com',
+  return runGit(cwd, args)
+}
+
+function runGit(cwd: string, args: string[], env: NodeJS.ProcessEnv = {}): string {
+  return execFileSync(
+    'git',
+    args,
+    {
+      cwd,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: 'Test Author',
+        GIT_AUTHOR_EMAIL: 'test@example.com',
+        GIT_COMMITTER_NAME: 'Test Author',
+        GIT_COMMITTER_EMAIL: 'test@example.com',
+        ...env,
+      },
     },
-  })
+  )
 }
 
 describe('GIT3 Effect server integration', () => {
@@ -76,6 +90,91 @@ describe('GIT3 Effect server integration', () => {
     expect(snap.worktrees).toHaveLength(2)
     expect(snap.refs['refs/heads/main']).toBeTruthy()
     expect(snap.refs['refs/heads/feature/wt']).toBeTruthy()
+  })
+
+  it('interleaves branches by commit time across pages, searches and ref history', async () => {
+    const root = path.join(tmpRoot, 'dated-history')
+    await fs.mkdir(root)
+    runGit(root, ['init', '-b', 'main'])
+    const tree = git(root, 'write-tree').trim()
+
+    // Choose local times but give Git different source time zones.
+    const timestamp = (time: string) => Date.parse(`2026-12-${time}:00`) / 1000
+
+    const commit = (
+      subject: string,
+      time: string,
+      parent?: string,
+      authored = time,
+    ) => runGit(
+      root,
+      ['commit-tree', tree, '-m', subject, ...(parent ? ['-p', parent] : [])],
+      {
+        GIT_AUTHOR_DATE: `${timestamp(authored)} +0000`,
+        GIT_COMMITTER_DATE: `${timestamp(time)} +1400`,
+      },
+    ).trim()
+
+    const base = commit('Initial', '01T12:00')
+    const main = commit(
+      'Android update',
+      '29T12:00',
+      base,
+    )
+    const rebased = commit(
+      'Rebased update',
+      '30T21:00',
+      main,
+      '05T12:00',
+    )
+    const other = commit(
+      'iOS earlier',
+      '28T12:00',
+      base,
+    )
+    const remote = commit(
+      'iOS update',
+      '30T09:00',
+      other,
+    )
+    runGit(root, ['update-ref', 'refs/heads/main', rebased])
+    runGit(root, ['update-ref', 'refs/remotes/origin/ios', remote])
+
+    const snapshot = await rpc<RepositorySnapshot>(
+      'repo.open',
+      { directory: root, limit: 2 },
+    )
+    const { firstPage, historyTips: tips } = snapshot
+    const rest = await rpc<LogPage>(
+      'repo.logPage',
+      { root, tips, offset: firstPage.next },
+    )
+    const commits = [...firstPage.commits, ...rest.commits]
+
+    expect(firstPage.next).toBe(2)
+    expect(rest.next).toBeNull()
+    expect(commits.map((item) => item.id)).toEqual([rebased, remote, main, other, base])
+    expect(commits.map((item) => item.date)).toEqual([
+      '2026-12-30',
+      '2026-12-30',
+      '2026-12-29',
+      '2026-12-28',
+      '2026-12-01',
+    ])
+    expect(commits[0]).toMatchObject({ authoredDate: '2026-12-05' })
+
+    const matches = await rpc<LogPage>(
+      'repo.logPage',
+      { root, tips, query: 'update', offset: 0 },
+    )
+    const branch = await rpc<LogPage>(
+      'repo.logPage',
+      { root, revision: rebased, offset: 0 },
+    )
+
+    expect(matches.commits.map((item) => item.id)).toEqual([rebased, remote, main])
+    expect(branch.commits.map((item) => item.id)).toEqual([rebased, main, base])
+    expect(branch.commits[0]?.date).toBe('2026-12-30')
   })
 
   it('locates occupied worktree instead of double-checking out branch', async () => {

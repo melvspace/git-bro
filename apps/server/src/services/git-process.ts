@@ -145,10 +145,12 @@ function readLogPageAsync(options: GitLogOptions): Promise<LogPage> {
     '--no-show-signature',
     '--no-notes',
     '--no-decorate',
-    '--topo-order',
+    // Interleave branches by commit time while keeping children above their parents.
+    '--date-order',
+    '--date=short-local',
     `--skip=${options.offset}`,
     ...(filter.length === 0 ? [`--max-count=${limit + 1}`] : []),
-    '--format=%H%x00%P%x00%an%x00%as%x00%s',
+    '--format=%H%x00%P%x00%an%x00%cd%x00%ad%x00%s',
     ...(options.revision
       ? [options.revision]
       : starts !== null
@@ -168,14 +170,17 @@ function readLogPageAsync(options: GitLogOptions): Promise<LogPage> {
 
     const processLine = (line: string) => {
       if (stopped || !line) return
+
       const fields = line.split('\0')
-      if (fields.length < 5) return
+
+      if (fields.length < 6) return
 
       const id = fields[0]!
       const parentsRaw = fields[1]!
       const author = fields[2]!
       const date = fields[3]!
-      const subject = fields[4]!
+      const authoredDate = fields[4]!
+      const subject = fields[5]!
 
       const matches =
         filter.length === 0 ||
@@ -197,6 +202,7 @@ function readLogPageAsync(options: GitLogOptions): Promise<LogPage> {
           parents: parentsRaw.split(' ').filter(Boolean),
           author,
           date,
+          ...(authoredDate !== date ? { authoredDate } : {}),
           subject,
         })
       }

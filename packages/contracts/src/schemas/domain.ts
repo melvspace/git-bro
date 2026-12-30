@@ -20,6 +20,7 @@ export const CommitSchema = Schema.Struct({
   parents: Schema.Array(Schema.String),
   author: Schema.String,
   date: Schema.String,
+  authoredDate: Schema.optional(Schema.String),
   subject: Schema.String,
 })
 export type Commit = typeof CommitSchema.Type

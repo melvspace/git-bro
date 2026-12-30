@@ -85,8 +85,16 @@ export function CommitDetailsPanel({
           <span title={commit.author} className="truncate">
             {commit.author}
           </span>
-          <span className="shrink-0">· {commit.date}</span>
+          <span className="shrink-0">
+            · {commit.authoredDate && 'Committed '}
+            <time dateTime={commit.date}>{commit.date}</time>
+          </span>
         </div>
+        {commit.authoredDate && (
+          <div className="text-[12px] text-muted">
+            Authored <time dateTime={commit.authoredDate}>{commit.authoredDate}</time>
+          </div>
+        )}
         {description && (
           <p className="mt-2 leading-relaxed whitespace-pre-wrap text-silver">{description}</p>
         )}
