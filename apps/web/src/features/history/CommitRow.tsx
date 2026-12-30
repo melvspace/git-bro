@@ -6,10 +6,12 @@ import {
   type GraphRow,
   type RepositorySnapshot,
 } from '@git3/contracts'
+import { Copy, Ellipsis } from 'lucide-react'
 import { LabelChip } from '../../components/ui/LabelChip'
+import { copyWithNotice } from '../../utils/paths'
 import { RevisionHandle, type RevisionDropHandler } from '../revisions/RevisionHandle'
 import { revisionColor, revisionIcon } from '../revisions/revision-visuals'
-import { COMMIT_ROW_HEIGHT, GraphLaneSvg, rowTintStyle } from './GraphCanvasRow'
+import { COMMIT_ROW_HEIGHT, GraphLaneSvg } from './GraphCanvasRow'
 
 export function CommitRow({
   repo,
@@ -18,6 +20,8 @@ export function CommitRow({
   geometry,
   graphOffset,
   selected,
+  focusable,
+  refWidth,
   showAuthor,
   showDate,
   onSelect,
@@ -32,6 +36,8 @@ export function CommitRow({
   geometry: GraphGeometry | null
   graphOffset: number
   selected: boolean
+  focusable: boolean
+  refWidth: number
   showAuthor: boolean
   showDate: boolean
   onSelect: (row: GraphRow) => void
@@ -41,19 +47,24 @@ export function CommitRow({
   onDrop: RevisionDropHandler
 }) {
   const { commit } = row
-  const visibleRefCount = Math.min(2, refs.length)
+  const visibleRefCount = Math.min(refWidth >= 245 ? 2 : 1, refs.length)
   const overflowCount = refs.length - visibleRefCount
   const head = commit.id === repo.head
+  const subject = commit.subject || '(no commit message)'
+  const info = `${commit.author} · ${commit.date} · ${commit.id.slice(0, 8)}`
 
   return (
     <RevisionHandle
+      className="group/commit"
       repoRoot={repo.root}
       revision={commitRevision(commit)}
       onDrop={onDrop}
     >
       <div
         role="button"
-        tabIndex={0}
+        aria-current={selected ? 'true' : undefined}
+        aria-description={info}
+        tabIndex={focusable ? 0 : -1}
         onClick={() => onSelect(row)}
         onContextMenu={(e) => {
           e.preventDefault()
@@ -67,8 +78,8 @@ export function CommitRow({
         }}
         style={{ height: COMMIT_ROW_HEIGHT }}
         className={[
-          'group flex w-full items-center cursor-pointer transition-colors',
-          selected ? 'bg-edge' : 'bg-base hover:bg-hover/40',
+          'group flex w-full cursor-pointer items-center transition-colors',
+          selected ? 'bg-blue/15 shadow-[inset_3px_0_var(--color-blue)]' : 'hover:bg-hover/50',
         ].join(' ')}
       >
         {geometry && (
@@ -76,32 +87,31 @@ export function CommitRow({
         )}
 
         <div
-          style={
-            geometry
-              ? {
-                  ...rowTintStyle(row, selected),
-                  height: COMMIT_ROW_HEIGHT - 8,
-                }
-              : undefined
-          }
-          className={[
-            'flex min-w-0 flex-1 items-center',
-            geometry ? 'pl-2' : 'pl-3',
-          ].join(' ')}
+          className={['flex min-w-0 flex-1 items-center', geometry ? 'pl-3' : 'pl-4'].join(
+            ' ',
+          )}
         >
           {refs.length > 0 && (
-            <div className="mr-1.5 flex max-w-[65%] shrink-0 items-center gap-1.5 overflow-hidden">
+            <div
+              style={{ maxWidth: refWidth }}
+              className="mr-2 flex shrink-0 items-center gap-1 overflow-hidden"
+            >
               {refs.slice(0, visibleRefCount).map((refName) => {
                 if (!repo.refs[refName]) return null
+
                 const point = refRevision(repo, refName)
+
                 return (
                   <RevisionHandle
                     key={refName}
                     repoRoot={repo.root}
                     revision={point}
                     onDrop={onDrop}
+                    className="min-w-0"
                   >
                     <div
+                      title={point.label}
+                      className="flex min-w-0"
                       onClick={(e) => {
                         e.stopPropagation()
                         onSelect(row)
@@ -120,7 +130,7 @@ export function CommitRow({
                         label={point.label}
                         icon={revisionIcon(point)}
                         color={revisionColor(point)}
-                        maxWidth={166}
+                        maxWidth={180}
                       />
                     </div>
                   </RevisionHandle>
@@ -129,7 +139,7 @@ export function CommitRow({
               {overflowCount > 0 && (
                 <span
                   title={refs.slice(visibleRefCount).join('\n')}
-                  className="shrink-0 font-mono text-[11px] text-muted"
+                  className="shrink-0 rounded bg-raised px-1 font-mono text-[11px] text-silver"
                 >
                   +{overflowCount}
                 </span>
@@ -138,10 +148,10 @@ export function CommitRow({
           )}
 
           <span
-            title={commit.subject}
+            title={`${subject}\n${info}`}
             className="min-w-0 flex-1 truncate text-[13px] text-ink"
           >
-            {commit.subject}
+            {subject}
           </span>
 
           {showAuthor && (
@@ -156,7 +166,7 @@ export function CommitRow({
           {showDate && (
             <span
               className={[
-                'shrink-0 font-mono text-[12px] text-muted tabular-nums',
+                'shrink-0 font-mono text-[12px] text-muted tabular-nums group-hover/commit:invisible group-focus-within/commit:invisible',
                 showAuthor ? '' : 'pl-2.5',
               ].join(' ')}
             >
@@ -167,6 +177,32 @@ export function CommitRow({
           <div className="w-3.5 shrink-0" />
         </div>
       </div>
+      {showDate && (
+        <div className="absolute inset-y-0 right-2 hidden items-center gap-1 group-hover/commit:flex group-focus-within/commit:flex">
+          <button
+            type="button"
+            title="Copy commit hash"
+            tabIndex={focusable ? 0 : -1}
+            className="icon-button"
+            onClick={() => void copyWithNotice(commit.id, 'Copied commit hash')}
+          >
+            <Copy size={14} />
+          </button>
+          <button
+            type="button"
+            title="Commit actions"
+            aria-haspopup="menu"
+            tabIndex={focusable ? 0 : -1}
+            className="icon-button"
+            onClick={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect()
+              onMenu(commit, { x: rect.left, y: rect.bottom })
+            }}
+          >
+            <Ellipsis size={15} />
+          </button>
+        </div>
+      )}
     </RevisionHandle>
   )
 }

@@ -1,12 +1,11 @@
 import {
   createFilteredGraphRow,
   layoutGraph,
-  type Commit,
   type GraphRow,
   type LogPage,
   type RepositorySnapshot,
 } from '@git3/contracts'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
 
 export function useHistoryPages({
@@ -14,66 +13,56 @@ export function useHistoryPages({
   query,
   scope,
   setScope,
-  onSelectTip,
 }: {
   repo: RepositorySnapshot
   query: string
   scope: string | null
   setScope: (scope: string | null) => void
-  onSelectTip: (commit: Commit) => void
 }) {
   const [rows, setRows] = useState<GraphRow[]>([])
-  const [lanes, setLanes] = useState(1)
   const [nextOffset, setNextOffset] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  const generationRef = useRef(0)
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const generation = useRef(0)
   const filter = query.trim().toLowerCase()
+  const lanes = useMemo(
+    () => rows.reduce((max, row) => Math.max(max, row.extent), 1),
+    [rows],
+  )
 
-  const applyPage = useCallback((page: LogPage, replace: boolean, activeFilter: string) => {
-    setRows((prev) => {
-      const baseRows = replace ? [] : prev
-      const initialLanes = baseRows.length > 0 ? baseRows[baseRows.length - 1]!.after : []
-      const batch =
-        activeFilter.length === 0
-          ? layoutGraph(page.commits, initialLanes)
-          : page.commits.map(createFilteredGraphRow)
-      const combined = [...baseRows, ...batch]
-      let maxLanes = 1
-      for (const r of combined) {
-        if (r.extent > maxLanes) maxLanes = r.extent
-      }
-      setLanes(maxLanes)
-      return combined
-    })
-    setNextOffset(page.next)
-    setLoading(false)
-  }, [])
+  const applyPage = useCallback(
+    (page: LogPage, replace: boolean) => {
+      setRows((previous) => {
+        const base = replace ? [] : previous
+        const batch = filter
+          ? page.commits.map(createFilteredGraphRow)
+          : layoutGraph(page.commits, base.at(-1)?.after)
+
+        return [...base, ...batch]
+      })
+      setNextOffset(page.next)
+      setLoading(false)
+    },
+    [filter],
+  )
 
   const loadPage = useCallback(
-    async (
-      offset: number,
-      options?: {
-        replace?: boolean
-        selectTip?: boolean
-        scopeRef?: string | null
-        filterText?: string
-      },
-    ) => {
-      const activeScope = options?.scopeRef !== undefined ? options.scopeRef : scope
-      const activeFilter = options?.filterText !== undefined ? options.filterText : filter
-      const token = generationRef.current
-
+    async (offset: number) => {
+      const token = ++generation.current
       setLoading(true)
       setError(null)
 
       const matchingRefs: string[] = []
-      if (activeFilter.length > 0) {
+
+      if (filter) {
         for (const [refName, commitId] of Object.entries(repo.refs)) {
-          const shortName = refName.split('/').slice(2).join('/').toLowerCase()
-          if (shortName.includes(activeFilter)) matchingRefs.push(commitId)
+          const shortName = refName
+            .split('/')
+            .slice(2)
+            .join('/')
+            .toLowerCase()
+
+          if (shortName.includes(filter)) matchingRefs.push(commitId)
         }
       }
 
@@ -82,65 +71,56 @@ export function useHistoryPages({
           root: repo.root,
           offset,
           tips: repo.historyTips,
-          query: activeFilter,
-          revision: activeScope ? (repo.refs[activeScope] ?? null) : null,
+          query: filter,
+          revision: scope ? (repo.refs[scope] ?? null) : null,
           matchingRefs,
         })
-        if (token !== generationRef.current) return
-        applyPage(page, options?.replace ?? false, activeFilter)
-        if (options?.selectTip && page.commits.length > 0) {
-          onSelectTip(page.commits[0]!)
-        }
+
+        if (token === generation.current) applyPage(page, offset === 0)
       } catch (err) {
-        if (token !== generationRef.current) return
+        if (token !== generation.current) return
+
         setLoading(false)
         setError(err instanceof Error ? err.message : String(err))
       }
     },
-    [repo, scope, filter, applyPage, onSelectTip],
+    [repo, scope, filter, applyPage],
   )
 
-  const repoSignature = `${repo.root}:${repo.head ?? ''}:${repo.currentRef ?? ''}:${Object.keys(repo.refs).length}:${repo.firstPage.commits[0]?.id ?? ''}`
+  // A refresh with unchanged tips should keep already loaded pages and scroll position.
+  const historyKey = useMemo(
+    () => JSON.stringify([repo.root, repo.head, repo.currentRef, repo.refs]),
+    [repo.root, repo.head, repo.currentRef, repo.refs],
+  )
 
   useEffect(() => {
+    generation.current += 1
+    setError(null)
+
     if (scope && !repo.refs[scope]) {
       setScope(null)
+
       return
     }
 
-    generationRef.current += 1
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-    setError(null)
+    if (!filter && !scope) {
+      applyPage(repo.firstPage, true)
 
-    if (filter.length === 0 && scope === null) {
-      applyPage(repo.firstPage, true, '')
       return
     }
 
     setRows([])
     setNextOffset(null)
-    setLanes(1)
     setLoading(true)
-    debounceRef.current = setTimeout(
-      () => {
-        void loadPage(0, { replace: true, scopeRef: scope, filterText: filter })
-      },
-      filter.length === 0 ? 0 : 180,
-    )
+
+    const timer = setTimeout(() => void loadPage(0), filter ? 180 : 0)
 
     return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current)
+      clearTimeout(timer)
+      generation.current += 1
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [repoSignature, filter, scope])
+  }, [historyKey, filter, scope])
 
-  const loadRefImmediate = useCallback(
-    (refName: string) => {
-      generationRef.current += 1
-      void loadPage(0, { replace: true, selectTip: true, scopeRef: refName, filterText: '' })
-    },
-    [loadPage],
-  )
-
-  return { rows, lanes, nextOffset, loading, error, filter, loadPage, loadRefImmediate }
+  return { rows, lanes, nextOffset, loading, error, filter, loadPage }
 }

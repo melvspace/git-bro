@@ -10,8 +10,10 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import {
   FoldHorizontal,
   GitBranch,
+  GitGraph,
   Loader2,
   RefreshCw,
+  SearchX,
   UnfoldHorizontal,
   X,
 } from 'lucide-react'
@@ -24,6 +26,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { shortcutLabel } from '../../api/bridge'
 import { SearchField } from '../../components/ui/SearchField'
 import { SplitHandle } from '../../components/ui/SplitHandle'
 import { usePreferencesStore } from '../../state/preferences-store'
@@ -73,8 +76,24 @@ export const HistoryPanel = forwardRef<
   const [query, setQuery] = useState('')
   const [scope, setScope] = useState<string | null>(null)
 
-  const { rows, lanes, nextOffset, loading, error, filter, loadPage, loadRefImmediate } =
-    useHistoryPages({ repo, query, scope, setScope, onSelectTip: onSelect })
+  const { rows, lanes, nextOffset, loading, error, filter, loadPage } = useHistoryPages({
+    repo,
+    query,
+    scope,
+    setScope,
+  })
+  const pendingTip = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (!pendingTip.current || loading) return
+
+    const tip = rows[0]
+
+    if (tip && tip.commit.id === pendingTip.current) {
+      pendingTip.current = null
+      onSelect(tip.commit)
+    }
+  }, [loading, rows, onSelect])
 
   const refsByCommit = useMemo(() => {
     const map = new Map<string, string[]>()
@@ -142,15 +161,13 @@ export const HistoryPanel = forwardRef<
     [onSelect, geometry, graphOffset],
   )
 
-  const showRef = useCallback(
-    (refName: string | null) => {
-      if (listScrollRef.current) listScrollRef.current.scrollTop = 0
-      setQuery('')
-      setScope(refName)
-      if (refName) loadRefImmediate(refName)
-    },
-    [loadRefImmediate],
-  )
+  const showRef = useCallback((refName: string | null) => {
+    if (listScrollRef.current) listScrollRef.current.scrollTop = 0
+
+    pendingTip.current = null
+    setQuery('')
+    setScope(refName)
+  }, [])
 
   const reveal = useCallback(
     (refName: string) => {
@@ -159,6 +176,8 @@ export const HistoryPanel = forwardRef<
       const index = rows.findIndex((r) => r.commit.id === targetId)
       if (index < 0 || filter.length > 0) {
         showRef(refName)
+        pendingTip.current = targetId
+
         return
       }
       handleSelectRow(rows[index]!)
@@ -181,17 +200,17 @@ export const HistoryPanel = forwardRef<
   )
 
   const toggleFitGraph = () => {
-    setFitGraph((prev) => {
-      const next = !prev
-      fitGraphRef.current = next
-      usePreferencesStore.getState().save('fitGraph', next ? 1 : 0)
-      return next
-    })
+    const next = !fitGraph
+    fitGraphRef.current = next
+    setFitGraph(next)
+    usePreferencesStore.getState().save('fitGraph', next ? 1 : 0)
   }
 
   const handleGraphResize = (delta: number) => {
     if (!geometry || delta === 0) return
-    const start = fitGraphRef.current ? geometry.width : (graphWidthRef.current ?? geometry.width)
+    const start = fitGraphRef.current
+      ? geometry.width
+      : (graphWidthRef.current ?? geometry.width)
     const clampedStart = Math.min(geometry.maxWidth, Math.max(geometry.minWidth, start))
     const next = Math.min(geometry.maxWidth, Math.max(geometry.minWidth, clampedStart + delta))
     graphWidthRef.current = next
@@ -230,18 +249,56 @@ export const HistoryPanel = forwardRef<
 
   const contentWidth = containerWidth - (geometry?.titleStart ?? 12)
   const showAuthor = contentWidth >= GRAPH_AUTHOR_THRESHOLD
-  const showDate = contentWidth >= 300
+  const showDate = contentWidth >= 340
+  const messageWidth = contentWidth - (showAuthor ? 110 : 0) - (showDate ? 84 : 0) - 24
+  const refWidth = Math.max(50, Math.min(352, messageWidth * 0.46))
+  const items = virtualizer.getVirtualItems()
+  const selectedItem = items.find(
+    (item) => rows[item.index]?.commit.id === selectedCommitId,
+  )
+  const focusIndex = selectedItem?.index ?? virtualizer.range?.startIndex ?? 0
+
+  const moveFocus = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+
+    const target = (event.target as Element).closest<HTMLElement>(
+      '[data-commit-index]',
+    )
+
+    if (!target) return
+
+    event.preventDefault()
+    const delta = event.key === 'ArrowDown' ? 1 : -1
+    const index = Number(target.dataset.commitIndex) + delta
+    const row = rows[index]
+
+    if (!row) return
+
+    handleSelectRow(row)
+    virtualizer.scrollToIndex(index, { align: 'auto' })
+    listScrollRef.current
+      ?.querySelector<HTMLElement>(
+        `[data-commit-index="${index}"] [role="button"]`,
+      )
+      ?.focus({ preventScroll: true })
+  }
 
   return (
-    <section className="flex h-full min-w-0 flex-1 flex-col bg-base">
+    <section
+      aria-label="Commit history"
+      className="flex h-full min-w-0 flex-1 flex-col bg-base"
+    >
       <SearchField
         inputRef={searchInputRef}
         value={query}
         onChange={(v) => {
+          pendingTip.current = null
           setQuery(v)
+
           if (listScrollRef.current) listScrollRef.current.scrollTop = 0
         }}
         placeholder="Search commits, authors or refs"
+        shortcut={containerWidth >= 430 ? shortcutLabel('F') : undefined}
         trailing={
           loading ? (
             <Loader2 size={14} className="animate-spin text-muted" />
@@ -261,9 +318,14 @@ export const HistoryPanel = forwardRef<
                   )}
                 </button>
               )}
-              <span className="font-mono text-[12px] text-muted tabular-nums">
+              <span
+                role="status"
+                title="Loaded commits"
+                className="font-mono text-[12px] text-muted tabular-nums"
+              >
                 {rows.length}
                 {nextOffset === null ? '' : '+'}
+                <span className="sr-only"> commits</span>
               </span>
             </div>
           )
@@ -275,6 +337,7 @@ export const HistoryPanel = forwardRef<
       {scope && (
         <button
           type="button"
+          title="Show all refs"
           onClick={() => showRef(null)}
           className="flex h-[34px] w-full shrink-0 items-center gap-2 border-b border-edge bg-raised/70 px-3 text-left hover:bg-hover/60 cursor-pointer"
         >
@@ -288,7 +351,10 @@ export const HistoryPanel = forwardRef<
         </button>
       )}
 
-      <div ref={containerRef} className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div
+        ref={containerRef}
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+      >
         {error ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
             <p className="max-w-md text-[13px] text-ink select-text">{error}</p>
@@ -302,8 +368,27 @@ export const HistoryPanel = forwardRef<
             </button>
           </div>
         ) : rows.length === 0 && !loading ? (
-          <div className="flex flex-1 items-center justify-center p-6 text-[13px] text-muted">
-            {filter.length === 0 ? 'No commits yet' : 'No matching commits'}
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 overflow-auto p-5 text-center text-muted">
+            {filter ? <SearchX size={26} /> : <GitGraph size={26} />}
+            <h2 className="font-semibold text-ink">
+              {filter ? 'No matching commits' : 'No commits yet'}
+            </h2>
+            {filter ? (
+              <button
+                type="button"
+                className="button-plain"
+                onClick={() => {
+                  setQuery('')
+                  searchInputRef.current?.focus()
+                }}
+              >
+                Clear search
+              </button>
+            ) : (
+              <p className="max-w-[250px] leading-relaxed">
+                Stage files in Changes and create your first commit to see it here.
+              </p>
+            )}
           </div>
         ) : (
           <>
@@ -311,16 +396,22 @@ export const HistoryPanel = forwardRef<
               ref={listScrollRef}
               onScroll={handleVerticalScroll}
               onWheel={handleWheelPan}
+              onKeyDown={moveFocus}
               className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
             >
               <div
-                style={{ height: virtualizer.getTotalSize(), position: 'relative', width: '100%' }}
+                style={{
+                  height: virtualizer.getTotalSize(),
+                  position: 'relative',
+                  width: '100%',
+                }}
               >
-                {virtualizer.getVirtualItems().map((vRow) => {
+                {items.map((vRow) => {
                   const isLoadMore = vRow.index === rows.length
                   return (
                     <div
                       key={vRow.key}
+                      data-commit-index={isLoadMore ? undefined : vRow.index}
                       style={{
                         position: 'absolute',
                         top: 0,
@@ -349,6 +440,8 @@ export const HistoryPanel = forwardRef<
                           geometry={geometry}
                           graphOffset={graphOffset}
                           selected={selectedCommitId === rows[vRow.index]!.commit.id}
+                          focusable={vRow.index === focusIndex}
+                          refWidth={refWidth}
                           showAuthor={showAuthor}
                           showDate={showDate}
                           onSelect={handleSelectRow}
@@ -383,6 +476,9 @@ export const HistoryPanel = forwardRef<
                 />
                 <SplitHandle
                   axis="horizontal"
+                  label="Resize commit graph"
+                  min={geometry.minWidth}
+                  max={geometry.maxWidth}
                   offset={geometry.width}
                   onDrag={handleGraphResize}
                   onEnd={handleGraphResizeEnd}

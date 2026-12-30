@@ -7,7 +7,8 @@ import {
   type GraphGeometry,
   type GraphRow,
 } from '@git3/contracts'
-import { CHART_COLORS, THEME_COLORS, hexAlpha } from '../../utils/colors'
+import { useId } from 'react'
+import { CHART_COLORS, THEME_COLORS } from '../../utils/colors'
 
 export const COMMIT_ROW_HEIGHT = 36
 
@@ -119,13 +120,14 @@ export function GraphLaneSvg({
     if ((row.after[i] ?? null) !== null) pushConnect(i, bottom, `out-${i}`)
   }
 
-  const clipId = `clip-${row.commit.id.slice(0, 8)}-${row.lane}`
+  const clipId = useId()
   const ringRadius = radius + Math.min(3.3, geometry.spacing * 0.16)
   const headStroke = Math.min(1.8, Math.max(0.8, geometry.spacing / 6))
   const initialsFill = lerpHex('#ffffff', THEME_COLORS.muted, pinProgress)
 
   return (
     <svg
+      aria-hidden="true"
       width={geometry.width}
       height={h}
       viewBox={`0 0 ${geometry.width} ${h}`}
@@ -136,15 +138,6 @@ export function GraphLaneSvg({
           <rect x={tracksLeft} y={0} width={trackWidth} height={h} />
         </clipPath>
       </defs>
-
-      {/* Subtle tint starting from the commit marker */}
-      <rect
-        x={marker}
-        y={4}
-        width={Math.max(0, geometry.width - marker)}
-        height={h - 8}
-        fill={hexAlpha(baseLaneColor, 0.073 * (1 - 0.4 * pinProgress))}
-      />
 
       <g clipPath={`url(#${clipId})`}>
         <g transform={`translate(${-offset}, 0)`}>
@@ -208,9 +201,4 @@ export function GraphLaneSvg({
       )}
     </svg>
   )
-}
-
-export function rowTintStyle(row: GraphRow, selected: boolean) {
-  if (selected) return { backgroundColor: THEME_COLORS.edge }
-  return { backgroundColor: hexAlpha(laneColor(row.lane), 0.073) }
 }
