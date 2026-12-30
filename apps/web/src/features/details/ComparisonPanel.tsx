@@ -1,125 +1,86 @@
 import type { FileStat, RevisionAction } from '@git3/contracts'
-import { GitCompareArrows, ListFilter, Loader2, X } from 'lucide-react'
-import { useEffect, useMemo, useState, type RefObject } from 'react'
+import { GitCompareArrows, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { api } from '../../api/client'
-import { SearchField } from '../../components/ui/SearchField'
-import { FileStatRow } from '../files/FileStatRow'
+import { ChangedFiles, type FileListProps } from './ChangedFiles'
 
 export function ComparisonPanel({
   repoRoot,
   action,
-  activePath,
-  filterInputRef,
   onClose,
-  onViewFile,
-}: {
+  ...fileList
+}: FileListProps & {
   repoRoot: string
   action: RevisionAction
-  activePath?: string | null
-  filterInputRef?: RefObject<HTMLInputElement | null>
   onClose: () => void
-  onViewFile: (filePath: string) => void
 }) {
-  const [files, setFiles] = useState<FileStat[] | null>(null)
+  const [files, setFiles] = useState<FileStat[]>()
   const [error, setError] = useState<string | null>(null)
-  const [filterText, setFilterText] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const { target, source } = action
 
   useEffect(() => {
     let cancelled = false
-    setFiles(null)
+    setFiles(undefined)
     setError(null)
-    setFilterText('')
+
     void api
-      .compareStats(repoRoot, action.target.id, action.source.id)
-      .then((res) => {
-        if (!cancelled) setFiles(res)
+      .compareStats(
+        repoRoot,
+        target.id,
+        source.id,
+      )
+      .then((result) => {
+        if (!cancelled) setFiles(result)
       })
       .catch((err) => {
         if (!cancelled) setError(err instanceof Error ? err.message : String(err))
       })
+
     return () => {
       cancelled = true
     }
-  }, [repoRoot, action.target.id, action.source.id])
-
-  const filter = filterText.trim().toLowerCase()
-  const filtered = useMemo(() => {
-    if (!files) return []
-    if (!filter) return files
-    return files.filter((f) => f.path.toLowerCase().includes(filter))
-  }, [files, filter])
+  }, [repoRoot, target.id, source.id, attempt])
 
   return (
-    <div className="flex h-full w-full min-w-0 flex-1 min-h-0 flex-col bg-panel">
-      <div className="shrink-0 px-3.5 pb-2.5 pt-2">
-        <div className="flex items-center gap-2">
-          <GitCompareArrows size={16} className="shrink-0 text-blue" />
-          <div className="min-w-0 flex-1">
-            <div
-              title={`${action.target.label} → ${action.source.label}`}
-              className="truncate text-[13px] font-semibold text-ink"
-            >
-              {action.target.label} → {action.source.label}
-            </div>
-            <div className="font-mono text-[11px] text-muted">
-              {action.target.id.slice(0, 8)} → {action.source.id.slice(0, 8)}
-            </div>
-          </div>
-          <button
-            type="button"
-            title="Close comparison"
-            onClick={onClose}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-ink cursor-pointer"
-          >
-            <X size={16} />
-          </button>
-        </div>
+    <section
+      aria-label="Comparison"
+      className="flex h-full min-w-0 flex-col overflow-y-auto bg-panel"
+    >
+      <div className="flex h-[38px] shrink-0 items-center gap-2 px-3">
+        <GitCompareArrows size={16} className="shrink-0 text-blue" />
+        <h2 className="min-w-0 flex-1 font-semibold">Compare changes</h2>
+        <button
+          type="button"
+          title="Close comparison"
+          onClick={onClose}
+          className="icon-button"
+        >
+          <X size={16} />
+        </button>
       </div>
 
-      {error ? (
-        <div className="p-3.5 text-[13px] text-accent select-text">{error}</div>
-      ) : files === null ? (
-        <div className="flex flex-1 items-center justify-center">
-          <Loader2 size={18} className="animate-spin text-muted" />
-        </div>
-      ) : (
-        <>
-          <div className="border-t border-edge px-3.5 pb-2 pt-3 text-[11px] font-bold uppercase tracking-[0.8px] text-muted">
-            Changed files {filtered.length}
+      <div className="grid shrink-0 grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 px-3 pb-3 select-text">
+        {[target, source].map((revision, index) => (
+          <div key={index} className="contents">
+            <span className="text-[12px] text-muted">{index === 0 ? 'From' : 'To'}</span>
+            <span title={revision.label} className="truncate font-medium">
+              {revision.label}
+            </span>
+            <span title={revision.id} className="font-mono text-[12px] text-blue">
+              {revision.id.slice(0, 8)}
+            </span>
           </div>
+        ))}
+      </div>
 
-          {files.length > 0 && (
-            <>
-              <SearchField
-                inputRef={filterInputRef}
-                value={filterText}
-                onChange={setFilterText}
-                placeholder="Filter files by path"
-                icon={ListFilter}
-                clearLabel="Clear file filter"
-              />
-              <div className="h-px shrink-0 bg-edge" />
-            </>
-          )}
-
-          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-            {filtered.length === 0 ? (
-              <div className="p-3.5 text-[13px] text-muted">
-                {files.length === 0 ? 'No file differences' : 'No matching files'}
-              </div>
-            ) : (
-              filtered.map((file) => (
-                <FileStatRow
-                  key={file.path}
-                  file={file}
-                  active={activePath === file.path}
-                  onView={() => onViewFile(file.path)}
-                />
-              ))
-            )}
-          </div>
-        </>
-      )}
-    </div>
+      <ChangedFiles
+        {...fileList}
+        files={files}
+        error={error}
+        emptyMessage="No file differences"
+        onRetry={() => setAttempt((value) => value + 1)}
+      />
+    </section>
   )
 }

@@ -1,153 +1,104 @@
 import type { Commit, CommitDetails } from '@git3/contracts'
-import { Copy, GitCommitHorizontal, ListFilter, X } from 'lucide-react'
-import { useEffect, useMemo, useState, type RefObject } from 'react'
+import { Copy, GitCommitHorizontal, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { api } from '../../api/client'
-import { SearchField } from '../../components/ui/SearchField'
-import { notify } from '../../state/toast-store'
-import { copyText } from '../../utils/paths'
-import { FileStatRow } from '../files/FileStatRow'
+import { copyWithNotice } from '../../utils/paths'
+import { ChangedFiles, type FileListProps } from './ChangedFiles'
 
 export function CommitDetailsPanel({
   repoRoot,
   commit,
-  activePath,
-  filterInputRef,
   onClose,
-  onViewFile,
-}: {
+  ...fileList
+}: FileListProps & {
   repoRoot: string
   commit: Commit
-  activePath?: string | null
-  filterInputRef?: RefObject<HTMLInputElement | null>
   onClose: () => void
-  onViewFile: (filePath: string) => void
 }) {
   const [details, setDetails] = useState<CommitDetails | null>(null)
-  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [filterText, setFilterText] = useState('')
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
     setError(null)
     setDetails(null)
-    setFilterText('')
 
     void api
       .commitDetails(repoRoot, commit.id)
-      .then((res) => {
-        if (!cancelled) {
-          setDetails(res)
-          setLoading(false)
-        }
+      .then((result) => {
+        if (!cancelled) setDetails(result)
       })
       .catch((err) => {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : String(err))
-          setLoading(false)
-        }
+        if (!cancelled) setError(err instanceof Error ? err.message : String(err))
       })
 
     return () => {
       cancelled = true
     }
-  }, [repoRoot, commit.id])
+  }, [repoRoot, commit.id, attempt])
 
-  const filter = filterText.trim().toLowerCase()
-  const files = useMemo(() => {
-    const all = details?.files ?? []
-    if (!filter) return all
-    return all.filter((f) => f.path.toLowerCase().includes(filter))
-  }, [details, filter])
+  const message = details?.message || commit.subject
+  const [subject, ...body] = message.split('\n')
+  const description = body.join('\n').trim()
 
   return (
-    <div className="flex h-full w-full min-w-0 flex-1 min-h-0 flex-col bg-panel">
-      <div className="shrink-0 px-3.5 pb-2.5 pt-2">
-        <div className="flex items-center gap-2">
-          <GitCommitHorizontal size={17} className="shrink-0 text-blue" />
-          <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-blue select-text">
-            {commit.id.slice(0, 12)}
-          </span>
-          <button
-            type="button"
-            title="Copy commit hash"
-            onClick={() => {
-              void copyText(commit.id).then(() => notify('Copied commit hash'))
-            }}
-            className="inline-flex h-7 w-7 items-center justify-center rounded text-muted hover:bg-hover hover:text-ink cursor-pointer"
-          >
-            <Copy size={14} />
-          </button>
-          <button
-            type="button"
-            title="Working tree"
-            onClick={onClose}
-            className="inline-flex h-7 w-7 items-center justify-center rounded text-muted hover:bg-hover hover:text-ink cursor-pointer"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        {details && (
-          <p className="mt-2 whitespace-pre-wrap break-words text-[13px] font-medium leading-[1.4] text-ink select-text">
-            {details.message}
-          </p>
-        )}
-
-        <div className="mt-2.5 text-[12px] text-muted">
-          {commit.author} · {commit.date}
-        </div>
+    <section
+      aria-label="Commit details"
+      className="flex h-full min-w-0 flex-col overflow-y-auto bg-panel"
+    >
+      <div className="flex h-[38px] shrink-0 items-center gap-2 px-3">
+        <GitCommitHorizontal size={17} className="shrink-0 text-blue" />
+        <span
+          title={commit.id}
+          className="min-w-0 flex-1 truncate font-mono text-[12px] text-blue select-text"
+        >
+          {commit.id.slice(0, 12)}
+        </span>
+        <button
+          type="button"
+          title="Copy commit hash"
+          onClick={() => copyWithNotice(commit.id, 'Copied commit hash')}
+          className="icon-button"
+        >
+          <Copy size={14} />
+        </button>
+        <button
+          type="button"
+          title="Working tree"
+          aria-label="Close commit details"
+          onClick={onClose}
+          className="icon-button"
+        >
+          <X size={16} />
+        </button>
       </div>
 
-      {loading && (
-        <div className="relative h-[2px] w-full overflow-hidden bg-edge">
-          <div className="animate-indeterminate absolute inset-y-0 w-1/3 bg-accent" />
+      <div
+        role="region"
+        aria-label="Commit message"
+        tabIndex={0}
+        className="max-h-[36%] shrink-0 overflow-y-auto px-3 pb-3 select-text [overflow-wrap:anywhere]"
+      >
+        <h2 className="text-[14px] leading-snug font-semibold">{subject}</h2>
+        <div className="mt-1 flex items-center gap-1.5 text-[12px] text-muted">
+          <span title={commit.author} className="truncate">
+            {commit.author}
+          </span>
+          <span className="shrink-0">· {commit.date}</span>
         </div>
-      )}
+        {description && (
+          <p className="mt-2 leading-relaxed whitespace-pre-wrap text-silver">{description}</p>
+        )}
+      </div>
 
-      {error && (
-        <div className="p-3.5 text-[13px] text-accent select-text">{error}</div>
-      )}
-
-      {!loading && !error && details && (
-        <>
-          <div className="border-t border-edge px-3.5 pb-2 pt-3 text-[11px] font-bold uppercase tracking-[0.8px] text-muted">
-            Changed files {files.length}
-          </div>
-
-          {details.files.length > 0 && (
-            <>
-              <SearchField
-                inputRef={filterInputRef}
-                value={filterText}
-                onChange={setFilterText}
-                placeholder="Filter files by path"
-                icon={ListFilter}
-                clearLabel="Clear file filter"
-              />
-              <div className="h-px shrink-0 bg-edge" />
-            </>
-          )}
-
-          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-            {files.length === 0 ? (
-              <div className="p-3.5 text-[13px] text-muted">
-                {details.files.length === 0 ? 'No file changes' : 'No matching files'}
-              </div>
-            ) : (
-              files.map((file) => (
-                <FileStatRow
-                  key={file.path}
-                  file={file}
-                  active={activePath === file.path}
-                  onView={() => onViewFile(file.path)}
-                />
-              ))
-            )}
-          </div>
-        </>
-      )}
-    </div>
+      <ChangedFiles
+        {...fileList}
+        files={details?.files}
+        error={error}
+        emptyMessage="No file changes"
+        onRetry={() => setAttempt((value) => value + 1)}
+      />
+    </section>
   )
 }
