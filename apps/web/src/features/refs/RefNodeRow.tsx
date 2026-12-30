@@ -12,6 +12,7 @@ import {
 } from '@git3/contracts'
 import {
   Archive,
+  ArrowRightLeft,
   ChevronDown,
   ChevronRight,
   Cloud,
@@ -20,6 +21,7 @@ import {
   FolderGit2,
   FolderOpen,
   GitBranch,
+  GitCompareArrows,
   Tag,
   type LucideIcon,
 } from 'lucide-react'
@@ -48,9 +50,11 @@ export function RefNodeRow({
   onToggle,
   onRef,
   onBranch,
+  onCompare,
   onWorktree,
   onMenu,
   onStash,
+  onViewStash,
   onDrop,
   onPublish,
 }: {
@@ -63,9 +67,11 @@ export function RefNodeRow({
   onToggle: (path: string) => void
   onRef: (ref: string) => void
   onBranch: (ref: string) => void
+  onCompare: (ref: string) => void
   onWorktree: (wt: Worktree) => void
   onMenu: (ref: string, pos: { x: number; y: number }) => void
   onStash: (stash: string, pos: { x: number; y: number }) => void
+  onViewStash: (stash: string) => void
   onDrop: RevisionDropHandler
   onPublish: (source: Revision, remote: string) => void
 }) {
@@ -86,6 +92,12 @@ export function RefNodeRow({
   const stash = node.group === 'stash' && !folder
   const branch = !folder && (node.group === 'refs/heads' || node.group === 'refs/remotes')
   const occupied = !active && branch ? findWorktreeForRef(repo, node.path) : undefined
+  const canCompare =
+    !folder &&
+    !stash &&
+    repo.currentRef &&
+    repo.refs[repo.currentRef] &&
+    repo.head !== repo.refs[node.path]
   const depthLevel = Math.max(0, node.depth - 1)
   const indentPx = section ? 8 : 10 + Math.min(5, depthLevel) * INDENT_STEP
 
@@ -101,6 +113,8 @@ export function RefNodeRow({
   const activate = () => {
     if (folder) {
       if (!filtering) onToggle(node.path)
+    } else if (stash) {
+      onViewStash(node.path)
     } else {
       onRef(node.path)
     }
@@ -126,19 +140,21 @@ export function RefNodeRow({
     return (
       <button
         type="button"
+        aria-expanded={open}
+        disabled={filtering}
         onClick={activate}
         className={[
-          'group flex h-[26px] w-full items-center gap-1.5 px-2.5 text-left transition-colors hover:text-ink cursor-pointer',
-          firstSection ? 'mt-1' : 'mt-3',
+          'group flex h-[28px] w-full cursor-pointer items-center gap-1.5 px-2.5 text-left transition-colors enabled:hover:bg-hover/30',
+          firstSection ? '' : 'mt-2',
         ].join(' ')}
       >
         <span className="inline-flex w-3.5 shrink-0 items-center justify-center text-muted/80 group-hover:text-ink">
           {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
         </span>
-        <span className="min-w-0 flex-1 truncate text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted/90 group-hover:text-ink">
+        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-[0.06em] text-muted group-hover:text-ink">
           {node.name}
         </span>
-        <span className="rounded bg-raised/70 px-1.5 py-[1px] font-mono text-[10.5px] text-muted/85 tabular-nums">
+        <span className="rounded bg-raised px-1.5 py-[1px] font-mono text-[11px] text-muted tabular-nums">
           {node.count}
         </span>
       </button>
@@ -164,9 +180,7 @@ export function RefNodeRow({
       style={{ paddingLeft: indentPx }}
       className={[
         'group relative mx-1.5 flex h-[27px] items-center rounded-[5px] pr-1 transition-colors',
-        active
-          ? 'bg-green/10 text-green'
-          : 'text-ink/90 hover:bg-hover/55',
+        active ? 'bg-green/10 text-green' : 'text-ink/90 hover:bg-hover/55',
         publishHover ? 'ring-2 ring-inset ring-accent bg-accent/10' : '',
       ].join(' ')}
     >
@@ -175,19 +189,16 @@ export function RefNodeRow({
       <button
         type="button"
         aria-expanded={folder ? open : undefined}
-        onClick={(e) => {
-          if (stash) {
-            const hasPointer = e.clientX !== 0 || e.clientY !== 0
-            if (hasPointer) {
-              openItemMenu({ x: e.clientX, y: e.clientY })
-            } else {
-              const rect = e.currentTarget.getBoundingClientRect()
-              openItemMenu({ x: rect.left + 12, y: rect.bottom + 2 })
-            }
-          } else {
-            activate()
-          }
-        }}
+        aria-current={active ? 'true' : undefined}
+        disabled={folder && filtering}
+        title={
+          branch
+            ? `${node.path}\nDouble-click to ${occupied ? 'open worktree' : 'switch branches'}`
+            : stash
+              ? node.name
+              : node.path
+        }
+        onClick={activate}
         onDoubleClick={() => {
           if (branch) onBranch(node.path)
         }}
@@ -204,15 +215,40 @@ export function RefNodeRow({
         <Icon size={13.5} className="mr-1.5 shrink-0" style={{ color: tone }} />
 
         <span
-          title={stash ? node.name : node.path}
           className={[
-            'min-w-0 flex-1 truncate text-[12.5px]',
-            active ? 'font-semibold text-green' : folder ? 'font-medium text-ink/85' : 'text-ink/90',
+            'min-w-0 flex-1 truncate text-[13px]',
+            active
+              ? 'font-semibold text-green'
+              : folder
+                ? 'font-medium text-silver'
+                : 'text-ink',
           ].join(' ')}
         >
           {node.name}
         </span>
       </button>
+
+      {canCompare && (
+        <button
+          type="button"
+          title={`Compare ${node.name} with ${repo.branch}`}
+          onClick={() => onCompare(node.path)}
+          className="icon-button hidden size-6 group-hover:inline-flex group-focus-within:inline-flex"
+        >
+          <GitCompareArrows size={14} />
+        </button>
+      )}
+
+      {branch && !occupied && !active && (
+        <button
+          type="button"
+          title={`Switch to ${node.name}`}
+          onClick={() => onBranch(node.path)}
+          className="icon-button hidden size-6 text-blue group-hover:inline-flex group-focus-within:inline-flex"
+        >
+          <ArrowRightLeft size={14} />
+        </button>
+      )}
 
       {occupied && (
         <button
@@ -233,11 +269,13 @@ export function RefNodeRow({
         <button
           type="button"
           title="Ref actions"
+          aria-haspopup="menu"
+          aria-label={`Actions for ${node.name}`}
           onClick={(e) => {
             const rect = e.currentTarget.getBoundingClientRect()
             openItemMenu({ x: rect.left, y: rect.bottom + 2 })
           }}
-          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted opacity-0 outline-none transition-opacity hover:bg-hover hover:text-ink group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-accent cursor-pointer"
+          className="icon-button size-6 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
         >
           <Ellipsis size={13} />
         </button>
@@ -298,7 +336,11 @@ export function RefNodeRow({
   }
 
   return (
-    <RevisionHandle repoRoot={repo.root} revision={refRevision(repo, node.path)} onDrop={onDrop}>
+    <RevisionHandle
+      repoRoot={repo.root}
+      revision={refRevision(repo, node.path)}
+      onDrop={onDrop}
+    >
       {row}
     </RevisionHandle>
   )

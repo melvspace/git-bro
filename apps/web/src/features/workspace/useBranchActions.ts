@@ -90,14 +90,21 @@ export function useBranchActions({
     async (wt: Worktree) => {
       if (wt.path === repoPath) {
         onClearSelection()
+
         return
       }
-      const exists = wt.prunable ? false : await api.pathExists(wt.path)
-      if (!exists) {
-        notify(`Worktree is unavailable at ${wt.path}`)
-        return
+
+      try {
+        if (wt.prunable || !(await api.pathExists(wt.path))) {
+          notify(new Error(`Worktree is unavailable at ${wt.path}`))
+
+          return
+        }
+
+        await onOpenWorktree(wt)
+      } catch (error) {
+        notify(error)
       }
-      await onOpenWorktree(wt)
     },
     [repoPath, onClearSelection, onOpenWorktree],
   )
@@ -232,10 +239,18 @@ export function useBranchActions({
     (source: Revision, target: Revision, pos: { x: number; y: number }) => {
       if (busy || !repo) return
       const actions = getRevisionActions(repo, source, target)
+
       if (actions.length === 0) return
+
+      if (actions.length === 1 && actions[0]?.kind === 'compare') {
+        onStartCompare(actions[0])
+
+        return
+      }
+
       openRevisionDropMenu(actions, pos, (chosen) => void runAction(chosen))
     },
-    [busy, repo, runAction],
+    [busy, repo, runAction, onStartCompare],
   )
 
   const confirmPush = useCallback(

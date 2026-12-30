@@ -1,9 +1,8 @@
 import type { Worktree } from '@git3/contracts'
 import { AlertTriangle, Check, Copy, FolderGit2, FolderOpen, Lock } from 'lucide-react'
 import { openContextMenu } from '../../state/menu-store'
-import { notify } from '../../state/toast-store'
 import { THEME_COLORS } from '../../utils/colors'
-import { basename, copyText } from '../../utils/paths'
+import { basename, copyWithNotice } from '../../utils/paths'
 
 export function WorktreeRow({
   worktree,
@@ -35,7 +34,7 @@ export function WorktreeRow({
           label: 'Copy worktree path',
           icon: Copy,
           onSelect: () => {
-            void copyText(worktree.path).then(() => notify('Copied to clipboard'))
+            void copyWithNotice(worktree.path)
           },
         },
       ],
@@ -46,6 +45,7 @@ export function WorktreeRow({
     <div
       role="button"
       tabIndex={0}
+      aria-current={current ? 'true' : undefined}
       title={`${worktree.label}\n${worktree.path}`}
       onClick={onOpen}
       onContextMenu={handleContextMenu}
@@ -56,16 +56,18 @@ export function WorktreeRow({
         }
       }}
       className={[
-        'mx-1.5 flex h-[28px] items-center gap-2 rounded-[5px] pl-3.5 pr-2 cursor-pointer transition-colors',
+        'mx-1.5 flex cursor-pointer items-center gap-2 rounded-[5px] py-1 pr-2 pl-3.5 transition-colors',
         current
           ? 'bg-green/10 text-green'
           : 'text-ink/90 hover:bg-hover/55',
       ].join(' ')}
     >
       <Icon size={13.5} className="shrink-0" style={{ color: iconColor }} />
-      <span className="min-w-0 truncate text-[12.5px] font-medium">{worktree.label}</span>
-      <span className="min-w-0 flex-1 truncate text-[11px] text-muted">
-        {basename(worktree.path)}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[13px] font-medium">{worktree.label}</span>
+        <span className="block truncate text-[11px] text-muted">
+          {basename(worktree.path)}
+        </span>
       </span>
       {current && <Check size={13} className="shrink-0 text-green" />}
     </div>

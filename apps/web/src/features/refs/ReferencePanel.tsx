@@ -1,6 +1,7 @@
 import {
   REF_GROUPS,
   buildRefTree,
+  isSectionNode,
   visibleRefNodes,
   type RepositorySnapshot,
   type Revision,
@@ -32,9 +33,11 @@ export function ReferencePanel({
   onChanges,
   onRef,
   onBranch,
+  onCompare,
   onWorktree,
   onMenu,
   onStash,
+  onViewStash,
   onDrop,
   onPublish,
 }: {
@@ -43,9 +46,11 @@ export function ReferencePanel({
   onChanges: () => void
   onRef: (ref: string) => void
   onBranch: (ref: string) => void
+  onCompare: (ref: string) => void
   onWorktree: (wt: Worktree) => void
   onMenu: (ref: string, pos: { x: number; y: number }) => void
   onStash: (stash: string, pos: { x: number; y: number }) => void
+  onViewStash: (stash: string) => void
   onDrop: RevisionDropHandler
   onPublish: (source: Revision, remote: string) => void
 }) {
@@ -57,10 +62,9 @@ export function ReferencePanel({
   const [expanded, setExpanded] = useState<Set<string>>(() => {
     const saved = usePreferencesStore.getState().getStrings(prefKey)
     if (saved.length === 0) {
-      return new Set([
-        ...REF_GROUPS.map((g) => g.prefix),
-        ...collectParentFolders(currentRef),
-      ])
+      return new Set(
+        [...REF_GROUPS.map((g) => g.prefix), ...collectParentFolders(currentRef)],
+      )
     }
     const next = new Set(saved.slice(1))
     if (saved[0] === 'v1') next.add('worktrees')
@@ -89,46 +93,36 @@ export function ReferencePanel({
       remotes: repo.remotes,
       worktrees: repo.worktrees,
     })
-    return visibleRefNodes(tree, expanded, filtering)
+
+    return visibleRefNodes(
+      tree,
+      expanded,
+      filtering,
+    ).filter(
+      (node) => !isSectionNode(node) || node.count > 0 || node.folders.size > 0,
+    )
   }, [repo.refs, repo.stashes, repo.remotes, repo.worktrees, filterText, expanded, filtering])
 
   const handleToggle = (folderPath: string) => {
-    setExpanded((prev) => {
-      const next = new Set(prev)
-      if (next.has(folderPath)) {
-        next.delete(folderPath)
-      } else {
-        next.add(folderPath)
-      }
-      usePreferencesStore.getState().save(prefKey, ['v2', ...next])
-      return next
-    })
+    const next = new Set(expanded)
+
+    if (next.has(folderPath)) {
+      next.delete(folderPath)
+    } else {
+      next.add(folderPath)
+    }
+
+    setExpanded(next)
+    usePreferencesStore.getState().save(prefKey, ['v2', ...next])
   }
 
   return (
-    <aside className="flex h-full w-full flex-col bg-panel">
-      <button
-        type="button"
-        onClick={onChanges}
-        className={[
-          'flex h-[38px] w-full shrink-0 items-center gap-2.5 px-3 text-left transition-colors cursor-pointer',
-          changesSelected ? 'bg-raised' : 'bg-transparent hover:bg-hover/50',
-        ].join(' ')}
-      >
-        <FileDiff size={16} className="shrink-0 text-accent" />
-        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">Changes</span>
-        <CountBadge
-          count={repo.tree.count}
-          color={repo.tree.hasConflicts ? THEME_COLORS.accent : THEME_COLORS.silver}
-        />
-      </button>
-
-      <div className="h-px shrink-0 bg-edge" />
-
+    <aside aria-label="References" className="flex h-full w-full flex-col bg-panel">
       <SearchField
         value={filterText}
         onChange={(v) => {
           setFilterText(v)
+
           if (listRef.current) listRef.current.scrollTop = 0
         }}
         placeholder="Filter refs"
@@ -138,10 +132,31 @@ export function ReferencePanel({
 
       <div className="h-px shrink-0 bg-edge" />
 
+      <button
+        type="button"
+        onClick={onChanges}
+        aria-pressed={changesSelected}
+        className={[
+          'flex h-[34px] w-full shrink-0 cursor-pointer items-center gap-2 px-3 text-left transition-colors',
+          changesSelected ? 'bg-raised/80' : 'hover:bg-hover/50',
+        ].join(' ')}
+      >
+        <FileDiff size={16} className="shrink-0 text-accent" />
+        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">
+          Working tree
+        </span>
+        <CountBadge
+          count={repo.tree.count}
+          color={repo.tree.hasConflicts ? THEME_COLORS.accent : THEME_COLORS.silver}
+        />
+      </button>
+
+      <div className="h-px shrink-0 bg-edge" />
+
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-1.5">
         {rows.length === 0 ? (
-          <div className="flex h-full items-center justify-center p-4 text-[13px] text-muted">
-            No matching refs
+          <div className="p-4 text-[13px] text-muted" role="status">
+            {filtering ? 'No matching refs' : 'No branches or tags yet'}
           </div>
         ) : (
           rows.map((node, index) =>
@@ -164,9 +179,11 @@ export function ReferencePanel({
                 onToggle={handleToggle}
                 onRef={onRef}
                 onBranch={onBranch}
+                onCompare={onCompare}
                 onWorktree={onWorktree}
                 onMenu={onMenu}
                 onStash={onStash}
+                onViewStash={onViewStash}
                 onDrop={onDrop}
                 onPublish={onPublish}
               />

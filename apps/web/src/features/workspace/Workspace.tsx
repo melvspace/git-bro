@@ -1,4 +1,11 @@
-import type { Commit, RepositorySnapshot, RevisionAction, Worktree } from '@git3/contracts'
+import {
+  getRevisionActions,
+  refRevision,
+  type Commit,
+  type RepositorySnapshot,
+  type RevisionAction,
+  type Worktree,
+} from '@git3/contracts'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api/client'
@@ -315,12 +322,24 @@ export function Workspace({
               setOverlay(false)
               void branchActions.activateBranch(refName)
             }}
+            onCompare={(refName) => {
+              if (!repo.currentRef || !repo.refs[repo.currentRef]) return
+
+              const comparison = getRevisionActions(
+                repo,
+                refRevision(repo, refName),
+                refRevision(repo, repo.currentRef),
+              ).find((action) => action.kind === 'compare')
+
+              if (comparison) startCompare(comparison)
+            }}
             onWorktree={(wt) => {
               setOverlay(false)
               void branchActions.navigateWorktree(wt)
             }}
             onMenu={(refName, pos) => openReferenceMenu(repo, refName, pos, menuCallbacks)}
             onStash={(stash, pos) => openStashMenu(repo, stash, pos, menuCallbacks)}
+            onViewStash={(stash) => void menuCallbacks.viewStash(stash)}
             onDrop={branchActions.handleRevisionDrop}
             onPublish={(source, remote) => {
               setOverlay(false)
