@@ -1,6 +1,6 @@
 import type { Worktree } from '@git3/contracts'
 import { Download, FolderOpen, Loader2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { getDesktopBridge, isMacPlatform, loadBootstrap } from './api/bridge'
 import { api } from './api/client'
 import { ContextMenuHost } from './components/ui/ContextMenuHost'
@@ -17,7 +17,7 @@ import {
 import { Workspace } from './features/workspace/Workspace'
 import { WorkspaceStatusBar } from './features/workspace/WorkspaceStatusBar'
 import { usePreferencesStore } from './state/preferences-store'
-import { computeTabLabels, useTabsStore } from './state/tabs-store'
+import { useTabsStore } from './state/tabs-store'
 import { notify, useToastStore } from './state/toast-store'
 
 type RepositoryAction = { kind: 'clone' } | { kind: 'path'; remote?: string }
@@ -36,7 +36,6 @@ export function App() {
   const snapshots = useTabsStore((s) => s.snapshots)
   const selectTab = useTabsStore((s) => s.select)
   const closeTab = useTabsStore((s) => s.close)
-  const moveTab = useTabsStore((s) => s.move)
   const selectAdjacent = useTabsStore((s) => s.selectAdjacent)
   const recordRecent = useTabsStore((s) => s.recordRecent)
   const removeRecent = useTabsStore((s) => s.removeRecent)
@@ -121,8 +120,7 @@ export function App() {
       await usePreferencesStore.getState().load()
       if (cancelled) return
 
-      const prefs = usePreferencesStore.getState()
-      hydrateTabs(prefs.getStrings('session'), prefs.getStrings('recent'))
+      hydrateTabs()
       setReady(true)
 
       if (boot.initialPath) {
@@ -136,15 +134,6 @@ export function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
-  const labels = useMemo(
-    () => computeTabLabels(
-      paths,
-      active,
-      snapshots,
-    ),
-    [paths, active, snapshots],
-  )
 
   useGlobalShortcuts({
     isMac,
@@ -201,15 +190,10 @@ export function App() {
   return (
     <RepositoryDropOverlay onOpenDirectory={(dir) => openRepository(dir)}>
       <TopBar
-        paths={paths}
-        labels={labels}
         active={active}
         busy={busy}
         isMac={isMac}
         onHome={() => selectTab(null)}
-        onSelect={selectTab}
-        onClose={closeTab}
-        onMove={moveTab}
         onOpen={() => void openRepository()}
         onClone={() => setAction(
           action?.kind === 'clone' ? null : { kind: 'clone' },
@@ -236,20 +220,26 @@ export function App() {
           />
         )}
 
-        {paths.map((tabPath) => (
-          <div
-            key={tabPath}
-            inert={tabPath !== active}
-            className={tabPath === active ? 'h-full w-full' : 'hidden'}
-          >
-            <Workspace
-              path={tabPath}
-              active={tabPath === active}
-              onOpenWorktree={openWorktree}
-              onRegisterShortcuts={registerShortcuts}
-            />
-          </div>
-        ))}
+        {paths.map((tabPath) => {
+          const selected = tabPath === active
+
+          if (!selected && !snapshots[tabPath]) return null
+
+          return (
+            <div
+              key={tabPath}
+              inert={!selected}
+              className={selected ? 'h-full w-full' : 'hidden'}
+            >
+              <Workspace
+                path={tabPath}
+                active={selected}
+                onOpenWorktree={openWorktree}
+                onRegisterShortcuts={registerShortcuts}
+              />
+            </div>
+          )
+        })}
       </main>
 
       <ContextMenuHost />

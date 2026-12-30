@@ -5,27 +5,17 @@ import { RepositoryTabs } from './RepositoryTabs'
 import { ScaleControl } from './ScaleControl'
 
 export function TopBar({
-  paths,
-  labels,
   active,
   busy,
   isMac,
   onHome,
-  onSelect,
-  onClose,
-  onMove,
   onOpen,
   onClone,
 }: {
-  paths: readonly string[]
-  labels: Readonly<Record<string, string>>
   active: string | null
   busy: boolean
   isMac: boolean
   onHome: () => void
-  onSelect: (path: string) => void
-  onClose: (path: string) => void
-  onMove: (from: number, to: number) => void
   onOpen: () => void
   onClone: () => void
 }) {
@@ -45,16 +35,7 @@ export function TopBar({
 
         <div className="h-full w-px shrink-0 bg-edge" />
 
-        <RepositoryTabs
-          paths={paths}
-          labels={labels}
-          active={active}
-          onSelect={onSelect}
-          onClose={onClose}
-          onMove={onMove}
-          onNewTab={onHome}
-          isMac={isMac}
-        />
+        <RepositoryTabs isMac={isMac} />
 
         <div className="h-5 w-px shrink-0 bg-edge" />
 
