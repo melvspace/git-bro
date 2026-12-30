@@ -91,6 +91,7 @@ export interface GraphGeometry {
   readonly minWidth: number
   readonly maxWidth: number
   readonly maxOffset: number
+  readonly canToggleFit: boolean
   readonly titleStart: number
   readonly gutter: number
 }
@@ -112,13 +113,23 @@ export function computeGraphGeometry(
   const span = Math.max(0, lanes - 1)
   const natural = 2 * GRAPH_MARGIN + pitch * span
 
-  const maxWidth = Math.max(40, available - Math.min(144, available / 2))
-  const minWidth = Math.min(maxWidth, Math.min(natural, 102))
-
-  const budget = Math.max(available * 0.45, available - GRAPH_TITLE_GAP - GRAPH_AUTHOR_THRESHOLD)
-  const automatic = Math.min(natural, budget)
-  const requested = fitAll ? natural : (preferredWidth ?? automatic)
-  const width = clamp(requested, minWidth, maxWidth)
+  // The saved splitter width can come from a history with many more lanes.
+  const viewportLimit = Math.max(
+    2 * GRAPH_MARGIN,
+    available - Math.min(144, available / 2),
+  )
+  const maxWidth = Math.min(natural, viewportLimit)
+  const minWidth = Math.min(maxWidth, 102)
+  const automatic = Math.max(
+    available * 0.45,
+    available - GRAPH_TITLE_GAP - GRAPH_AUTHOR_THRESHOLD,
+  )
+  const regularWidth = clamp(
+    preferredWidth ?? automatic,
+    minWidth,
+    maxWidth,
+  )
+  const width = fitAll ? maxWidth : regularWidth
 
   const compact = fitAll && width < natural && span > 0
   const spacing = compact ? Math.max(0, width - 2 * GRAPH_MARGIN) / span : pitch
@@ -131,6 +142,7 @@ export function computeGraphGeometry(
     minWidth,
     maxWidth,
     maxOffset: Math.max(0, contentWidth - width),
+    canToggleFit: regularWidth < natural,
     titleStart: width + GRAPH_TITLE_GAP,
     gutter: Math.min(34, width / 3),
   }

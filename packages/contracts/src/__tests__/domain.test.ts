@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  GRAPH_MARGIN,
   Patch,
   applyConflictResolutions,
   authorInitials,
@@ -154,6 +155,45 @@ describe('Graph layout & geometry', () => {
     expect(page2[1]!.lane).toBe(full[3]!.lane)
   })
 
+  it('caps saved graph widths at the last lane, including at fractional zoom', () => {
+    for (const lanes of [1, 2, 3, 8]) {
+      for (const pixelRatio of [1, 1.3, 1.8]) {
+        const graph = computeGraphGeometry(
+          lanes,
+          1520,
+          { preferredWidth: 1341, pixelRatio },
+        )
+        const lastLane = graphLaneCenter(graph, lanes - 1)
+
+        expect(graph.width).toBeCloseTo(lastLane + GRAPH_MARGIN)
+        expect(graph.maxWidth).toBe(graph.width)
+        expect(graph.maxOffset).toBe(0)
+        expect(graph.canToggleFit).toBe(false)
+      }
+    }
+  })
+
+  it('keeps a smaller preferred width usable when a wider history needs it', () => {
+    const preference = { preferredWidth: 180 }
+    const narrow = computeGraphGeometry(
+      2,
+      900,
+      preference,
+    )
+    const wide = computeGraphGeometry(
+      12,
+      900,
+      preference,
+    )
+
+    expect(narrow.width).toBe(68)
+    expect(narrow.minWidth).toBe(narrow.maxWidth)
+    expect(wide.width).toBe(180)
+    expect(wide.maxWidth).toBe(wide.contentWidth)
+    expect(wide.maxOffset).toBeGreaterThan(0)
+    expect(wide.canToggleFit).toBe(true)
+  })
+
   it('computes initials, fit-all compression, edge pinning, and lane reveal', () => {
     expect(authorInitials('Mira Cole')).toBe('MC')
     expect(authorInitials('Eli')).toBe('E')
@@ -179,6 +219,7 @@ describe('Graph layout & geometry', () => {
     // Fit-all mode compresses spacing when natural width exceeds maxWidth
     const fit = computeGraphGeometry(16, 500, { fitAll: true })
     expect(fit.maxOffset).toBe(0)
+    expect(fit.canToggleFit).toBe(true)
     expect(fit.spacing).toBeLessThan(geom.spacing)
     expect(graphLaneCenter(fit, 15)).toBeLessThanOrEqual(fit.width)
   })

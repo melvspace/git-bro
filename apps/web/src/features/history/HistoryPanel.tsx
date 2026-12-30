@@ -122,11 +122,16 @@ export const HistoryPanel = forwardRef<
 
   const geometry = useMemo(() => {
     if (filter.length > 0) return null
-    return computeGraphGeometry(lanes, containerWidth, {
-      pixelRatio: window.devicePixelRatio || 1,
-      preferredWidth: graphWidth,
-      fitAll: fitGraph,
-    })
+
+    return computeGraphGeometry(
+      lanes,
+      containerWidth,
+      {
+        pixelRatio: window.devicePixelRatio || 1,
+        preferredWidth: graphWidth,
+        fitAll: fitGraph,
+      },
+    )
   }, [filter.length, lanes, containerWidth, graphWidth, fitGraph])
 
   useEffect(() => {
@@ -208,11 +213,18 @@ export const HistoryPanel = forwardRef<
 
   const handleGraphResize = (delta: number) => {
     if (!geometry || delta === 0) return
+
     const start = fitGraphRef.current
       ? geometry.width
       : (graphWidthRef.current ?? geometry.width)
     const clampedStart = Math.min(geometry.maxWidth, Math.max(geometry.minWidth, start))
-    const next = Math.min(geometry.maxWidth, Math.max(geometry.minWidth, clampedStart + delta))
+    const next = Math.min(
+      geometry.maxWidth,
+      Math.max(geometry.minWidth, clampedStart + delta),
+    )
+
+    if (next === clampedStart) return
+
     graphWidthRef.current = next
     fitGraphRef.current = false
     setGraphWidth(next)
@@ -304,7 +316,7 @@ export const HistoryPanel = forwardRef<
             <Loader2 size={14} className="animate-spin text-muted" />
           ) : (
             <div className="flex items-center gap-1.5">
-              {filter.length === 0 && lanes > 1 && (
+              {geometry?.canToggleFit && (
                 <button
                   type="button"
                   title={fitGraph ? 'Restore graph width' : `Fit all ${lanes} lanes`}
@@ -468,7 +480,7 @@ export const HistoryPanel = forwardRef<
               </div>
             )}
 
-            {geometry && rows.length > 0 && (
+            {geometry && rows.length > 0 && geometry.minWidth < geometry.maxWidth && (
               <>
                 <div
                   style={{ left: geometry.width }}
@@ -482,7 +494,7 @@ export const HistoryPanel = forwardRef<
                   offset={geometry.width}
                   onDrag={handleGraphResize}
                   onEnd={handleGraphResizeEnd}
-                  onReset={toggleFitGraph}
+                  onReset={geometry.canToggleFit ? toggleFitGraph : undefined}
                 />
               </>
             )}
