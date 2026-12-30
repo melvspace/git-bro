@@ -31,11 +31,7 @@ import {
 } from './git-menus'
 import { useBranchActions } from './useBranchActions'
 import { useCenterViewer } from './useCenterViewer'
-import {
-  COMPACT_PANELS_WIDTH,
-  SINGLE_PANE_WIDTH,
-  WorkspacePanels,
-} from './WorkspacePanels'
+import { COMPACT_PANELS_WIDTH, SINGLE_PANE_WIDTH, WorkspacePanels } from './WorkspacePanels'
 import { WorkspaceToolbar } from './WorkspaceToolbar'
 
 type RightPaneMode =
@@ -66,9 +62,17 @@ export function Workspace({
   const [commitMessage, setCommitMessage] = useState('')
   const [amend, setAmend] = useState(false)
   const [showRefs, setShowRefs] = useState(true)
-  const [showDetails, setShowDetails] = useState(true)
+  const [wideDetails, setWideDetails] = useState(true)
+  const [singleDetails, setSingleDetails] = useState(true)
   const [overlay, setOverlay] = useState(false)
   const [panelWidth, setPanelWidth] = useState(1200)
+  const singlePane = panelWidth < SINGLE_PANE_WIDTH
+  const showDetails = singlePane ? singleDetails : wideDetails
+
+  const showFileList = useCallback(() => {
+    setSingleDetails(true)
+    setWideDetails(true)
+  }, [])
 
   const setSnapshot = useTabsStore((s) => s.setSnapshot)
 
@@ -146,31 +150,39 @@ export function Workspace({
 
   const viewer = useCenterViewer({ repoPath: path, perform })
 
+  const { closeCenterView } = viewer
+
   const clearSelection = useCallback(() => {
     setRightMode({ kind: 'changes' })
-    viewer.closeCenterView()
-  }, [viewer])
+    closeCenterView()
+  }, [closeCenterView])
 
   const pickCommit = useCallback(
     (commit: Commit | null) => {
       setRightMode(commit ? { kind: 'commit', commit } : { kind: 'changes' })
       setOverlay(false)
-      setShowDetails(true)
-      if (commit === null) viewer.closeCenterView()
+      showFileList()
+      closeCenterView()
     },
-    [viewer],
+    [closeCenterView, showFileList],
   )
 
-  const startCompare = useCallback((action: RevisionAction) => {
-    setRightMode({ kind: 'compare', action })
-    setOverlay(false)
-    setShowDetails(true)
-  }, [])
+  const startCompare = useCallback(
+    (action: RevisionAction) => {
+      setRightMode({ kind: 'compare', action })
+      setOverlay(false)
+      showFileList()
+      closeCenterView()
+    },
+    [showFileList, closeCenterView],
+  )
 
   const resetCommitForm = useCallback(() => {
     setCommitMessage('')
     setAmend(false)
   }, [])
+
+  const dismissOverlay = useCallback(() => setOverlay(false), [])
 
   const branchActions = useBranchActions({
     repoPath: path,
@@ -179,7 +191,7 @@ export function Workspace({
     perform,
     onClearSelection: clearSelection,
     onResetCommitForm: resetCommitForm,
-    onEnsureDetailsVisible: () => setShowDetails(true),
+    onEnsureDetailsVisible: showFileList,
     onStartCompare: startCompare,
     onOpenWorktree,
   })
@@ -189,18 +201,22 @@ export function Workspace({
       refresh,
       focusSearch: () => {
         setOverlay(false)
-        viewer.closeCenterView()
-        if (panelWidth < SINGLE_PANE_WIDTH) setShowDetails(false)
+        closeCenterView()
+        setSingleDetails(false)
         requestAnimationFrame(() => historyRef.current?.focusSearch())
       },
       focusFiles: () => {
         setOverlay(false)
-        setShowDetails(true)
-        requestAnimationFrame(() => fileFilterRef.current?.focus())
+        showFileList()
+        requestAnimationFrame(() => {
+          fileFilterRef.current?.focus()
+          fileFilterRef.current?.select()
+        })
       },
     })
+
     return () => onRegisterShortcuts(path, null)
-  }, [path, refresh, panelWidth, onRegisterShortcuts, viewer])
+  }, [path, refresh, showFileList, onRegisterShortcuts, closeCenterView])
 
   const menuCallbacks: GitMenuCallbacks = useMemo(
     () => ({
@@ -210,18 +226,19 @@ export function Workspace({
       openPush: (source, remote) => branchActions.setPushDialog({ source, remote }),
       showRefHistory: (refName) => {
         setOverlay(false)
-        if (panelWidth < SINGLE_PANE_WIDTH) setShowDetails(false)
-        viewer.closeCenterView()
+        setSingleDetails(false)
+        closeCenterView()
         requestAnimationFrame(() => historyRef.current?.showRef(refName))
       },
       activateBranch: branchActions.activateBranch,
       viewStash: (stash) => {
         setOverlay(false)
-        if (panelWidth < SINGLE_PANE_WIDTH) setShowDetails(false)
+        setSingleDetails(false)
+
         return viewer.openDiff(stash, () => api.stashDiff(path, stash))
       },
     }),
-    [branchActions, viewer, path, panelWidth],
+    [branchActions, viewer, path, closeCenterView],
   )
 
   if (error && !repo) {
@@ -261,7 +278,6 @@ export function Workspace({
     else setShowRefs((v) => !v)
   }
 
-  const singlePane = panelWidth < SINGLE_PANE_WIDTH
   const selectedCommitId = rightMode.kind === 'commit' ? rightMode.commit.id : null
   const refsOpen = panelWidth < COMPACT_PANELS_WIDTH ? overlay : showRefs
   const activeDiffPath = viewer.centerView?.kind === 'diff' ? viewer.centerView.path : null
@@ -280,14 +296,14 @@ export function Workspace({
     : 'Graph'
 
   const handleCloseCenterView = () => {
-    viewer.closeCenterView()
-    if (singlePane) setShowDetails(true)
+    closeCenterView()
+    setSingleDetails(true)
   }
 
   const handleShowGraph = () => {
     setOverlay(false)
-    viewer.closeCenterView()
-    setShowDetails(false)
+    closeCenterView()
+    setSingleDetails(false)
   }
 
   return (
@@ -313,11 +329,17 @@ export function Workspace({
         onPush={(source) => branchActions.setPushDialog({ source })}
         onNewBranch={() => void branchActions.named('branch')}
         onNewTag={() => void branchActions.named('tag')}
-        onStash={() => void branchActions.stashChanges()}
+        onStash={() => void branchActions.execute(['stash', 'push', '-u'])}
+        onNameStash={() => void branchActions.stashChanges()}
         onShowGraph={handleShowGraph}
         onShowChanges={() => pickCommit(null)}
         onRefresh={refresh}
-        onToggleDetails={() => setShowDetails((v) => !v)}
+        onToggleDetails={() => {
+          setOverlay(false)
+
+          if (singlePane) setSingleDetails((v) => !v)
+          else setWideDetails((v) => !v)
+        }}
       />
 
       <ProgressLine active={busy || loading} label={busy ? 'Running Git' : 'Refreshing'} />
@@ -337,7 +359,7 @@ export function Workspace({
         showRefs={showRefs}
         showDetails={showDetails}
         overlay={overlay}
-        onDismissOverlay={() => setOverlay(false)}
+        onDismissOverlay={dismissOverlay}
         onWidthChange={setPanelWidth}
         references={
           <ReferencePanel
@@ -346,8 +368,8 @@ export function Workspace({
             onChanges={() => pickCommit(null)}
             onRef={(refName) => {
               setOverlay(false)
-              if (panelWidth < SINGLE_PANE_WIDTH) setShowDetails(false)
-              viewer.closeCenterView()
+              setSingleDetails(false)
+              closeCenterView()
               requestAnimationFrame(() => historyRef.current?.reveal(refName))
             }}
             onBranch={(refName) => {
@@ -425,7 +447,7 @@ export function Workspace({
               filterInputRef={fileFilterRef}
               onClose={() => pickCommit(null)}
               onViewFile={(filePath) => {
-                if (panelWidth < SINGLE_PANE_WIDTH) setShowDetails(false)
+                setSingleDetails(false)
                 void viewer.openDiff(filePath, () =>
                   api.commitFileDiff(repo.root, rightMode.commit.id, filePath),
                 )
@@ -440,7 +462,7 @@ export function Workspace({
               filterInputRef={fileFilterRef}
               onClose={() => pickCommit(null)}
               onViewFile={(filePath) => {
-                if (panelWidth < SINGLE_PANE_WIDTH) setShowDetails(false)
+                setSingleDetails(false)
                 void viewer.openDiff(filePath, () =>
                   api.compareFileDiff(
                     repo.root,
@@ -462,7 +484,7 @@ export function Workspace({
               onAmendChange={setAmend}
               onMoveFiles={(files) => void viewer.moveFiles(files)}
               onViewFile={(change) => {
-                if (panelWidth < SINGLE_PANE_WIDTH) setShowDetails(false)
+                setSingleDetails(false)
                 if (change.status === 'U') {
                   void viewer.openConflict(change)
                 } else {

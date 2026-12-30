@@ -3,8 +3,11 @@ import {
   Archive,
   ArrowDown,
   ArrowUp,
+  ChevronDown,
   CloudDownload,
+  Ellipsis,
   FileDiff,
+  GitBranch,
   GitBranchPlus,
   GitGraph,
   PanelLeft,
@@ -13,9 +16,19 @@ import {
   Tag,
   type LucideIcon,
 } from 'lucide-react'
+import { openContextMenu } from '../../state/menu-store'
+import { SINGLE_PANE_WIDTH } from './WorkspacePanels'
 
-export const COMPACT_TOOLBAR_WIDTH = 910
-export const SINGLE_PANE_WIDTH = 680
+export const COMPACT_TOOLBAR_WIDTH = 990
+
+interface GitTool {
+  label: string
+  icon: LucideIcon
+  run: () => void
+  count?: number
+  disabledReason?: string
+  dividerBefore?: boolean
+}
 
 export function WorkspaceToolbar({
   repo,
@@ -32,6 +45,7 @@ export function WorkspaceToolbar({
   onNewBranch,
   onNewTag,
   onStash,
+  onNameStash,
   onShowGraph,
   onShowChanges,
   onRefresh,
@@ -51,6 +65,7 @@ export function WorkspaceToolbar({
   onNewBranch: () => void
   onNewTag: () => void
   onStash: () => void
+  onNameStash?: () => void
   onShowGraph: () => void
   onShowChanges: () => void
   onRefresh: () => void
@@ -58,201 +73,242 @@ export function WorkspaceToolbar({
 }) {
   const compact = width < COMPACT_TOOLBAR_WIDTH
   const single = width < SINGLE_PANE_WIDTH
+  const showLabels = !compact || (single && width >= 480)
+  const { count, hasConflicts } = repo.tree
+  const changesLabel = count ? `Changes (${count})` : 'Changes'
+  const noRemote = !repo.remotes.length ? 'No remote configured' : undefined
+  const stashDisabled = hasConflicts
+    ? 'Resolve conflicts first'
+    : !repo.head
+      ? 'Create a commit first'
+      : !count
+        ? 'No changes to stash'
+        : undefined
 
-  const renderTool = (
-    label: string,
-    Icon: LucideIcon,
-    onClick?: () => void,
-    options?: {
-      badge?: number
-      active?: boolean
-      alert?: boolean
-      showWideBadge?: boolean
+  const tools: GitTool[] = [
+    {
+      label: 'Fetch',
+      icon: CloudDownload,
+      run: onFetch,
+      disabledReason: noRemote,
     },
-  ) => {
-    const disabled = !onClick
-    const badge = options?.badge ?? 0
-    const active = options?.active ?? false
-    const alert = options?.alert ?? false
+    {
+      label: 'Pull',
+      icon: ArrowDown,
+      count: repo.behind,
+      run: onPull,
+      disabledReason: !repo.upstream
+        ? 'No upstream branch configured'
+        : repo.upstreamGone
+          ? 'The upstream branch is gone'
+          : undefined,
+    },
+    {
+      label: 'Push',
+      icon: ArrowUp,
+      count: repo.ahead,
+      run: () => {
+        if (repo.currentRef) onPush(refRevision(repo, repo.currentRef))
+      },
+      disabledReason:
+        noRemote ??
+        (!repo.currentRef || !repo.refs[repo.currentRef]
+          ? 'Check out a branch with commits first'
+          : undefined),
+    },
+    {
+      label: 'Branch',
+      icon: GitBranchPlus,
+      run: onNewBranch,
+      dividerBefore: true,
+    },
+    {
+      label: 'Tag',
+      icon: Tag,
+      run: onNewTag,
+      disabledReason: !repo.head ? 'Create a commit first' : undefined,
+    },
+    {
+      label: 'Stash',
+      icon: Archive,
+      run: onStash,
+      disabledReason: stashDisabled,
+    },
+  ]
 
-    if (compact) {
-      return (
-        <button
-          type="button"
-          title={badge > 0 && options?.showWideBadge ? `${label} (${badge})` : label}
-          aria-pressed={options?.active !== undefined ? active : undefined}
-          disabled={disabled}
-          onClick={onClick}
-          className={[
-            'inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-md px-2 hover:bg-hover disabled:opacity-35 cursor-pointer disabled:cursor-default',
-            active ? 'bg-raised text-ink' : 'text-muted hover:text-ink',
-          ].join(' ')}
-        >
-          <Icon size={16} className={alert ? 'text-accent' : active ? 'text-accent' : undefined} />
-          {badge > 0 && (
-            <span
-              className={[
-                'font-mono text-[11px] font-semibold tabular-nums',
-                alert ? 'text-accent' : 'text-ink',
-              ].join(' ')}
-            >
-              {badge}
-            </span>
-          )}
-        </button>
-      )
-    }
+  const visibleCount = width < 560 ? 0 : single ? 3 : tools.length
 
-    return (
-      <button
-        type="button"
-        aria-pressed={options?.active !== undefined ? active : undefined}
-        disabled={disabled}
-        onClick={onClick}
-        className={[
-          'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium hover:bg-hover disabled:opacity-35 cursor-pointer disabled:cursor-default',
-          active ? 'bg-raised text-ink' : 'text-ink',
-        ].join(' ')}
-      >
-        <Icon size={16} className={alert || active ? 'text-accent' : 'text-muted'} />
-        <span>{label}</span>
-        {options?.showWideBadge && badge > 0 && (
-          <span
-            className={[
-              'rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold leading-none tabular-nums',
-              alert ? 'bg-accent/15 text-accent' : 'bg-base/70 text-muted',
-            ].join(' ')}
-          >
-            {badge}
-          </span>
-        )}
-      </button>
-    )
+  const showMore = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect()
+
+    openContextMenu({
+      x: rect.left,
+      y: rect.bottom + 5,
+      actions: [
+        ...tools.slice(visibleCount).map((tool, index) => ({
+          label: tool.count ? `${tool.label} ${tool.count}` : tool.label,
+          icon: tool.icon,
+          enabled: !tool.disabledReason,
+          help: tool.disabledReason,
+          onSelect: tool.run,
+          dividerBefore: index > 0 && tool.dividerBefore,
+        })),
+        ...(onNameStash && !stashDisabled
+          ? [
+              {
+                label: 'Stash with description…',
+                icon: Archive,
+                onSelect: onNameStash,
+              },
+            ]
+          : []),
+      ],
+    })
   }
 
-  const canPush =
-    repo.remotes.length > 0 && repo.currentRef !== null && Boolean(repo.refs[repo.currentRef])
-
   return (
-    <div className="flex h-[44px] shrink-0 items-center bg-panel px-1.5">
+    <div className="flex h-[44px] shrink-0 items-center gap-1 bg-panel px-2">
       <button
         type="button"
         title="Toggle references"
         aria-pressed={refsOpen}
         onClick={onToggleRefs}
-        className={[
-          'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-hover cursor-pointer',
-          refsOpen ? 'bg-raised text-ink' : 'text-muted hover:text-ink',
-        ].join(' ')}
+        className="icon-button size-8 aria-pressed:bg-raised aria-pressed:text-ink"
       >
         <PanelLeft size={17} />
       </button>
 
-      {width > 540 && (
-        <div
-          title={repo.branch}
-          style={{ maxWidth: width * 0.17 }}
-          className="truncate px-2.5 text-[13px] font-semibold text-green"
-        >
-          {repo.branch}
-        </div>
-      )}
+      <div
+        title={repo.branch}
+        style={{ maxWidth: width * 0.19 }}
+        className="hidden min-w-0 items-center gap-1.5 px-1.5 text-[13px] font-semibold text-green min-[340px]:flex"
+      >
+        {width >= 680 && <GitBranch size={15} className="shrink-0" />}
+        <span className="truncate">{repo.branch}</span>
+      </div>
 
       <div className="mx-1 h-5 w-px shrink-0 bg-edge" />
 
-      <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
-        {renderTool('Fetch', CloudDownload, repo.remotes.length > 0 ? onFetch : undefined)}
-        {renderTool(
-          repo.behind === 0 ? 'Pull' : `Pull ${repo.behind}`,
-          ArrowDown,
-          repo.upstream && !repo.upstreamGone ? onPull : undefined,
-          { badge: repo.behind },
-        )}
-        {renderTool(
-          repo.ahead === 0 ? 'Push' : `Push ${repo.ahead}`,
-          ArrowUp,
-          canPush ? () => onPush(refRevision(repo, repo.currentRef!)) : undefined,
-          { badge: repo.ahead },
-        )}
+      <div className="flex shrink-0 items-center gap-0.5">
+        {tools.slice(0, visibleCount).map((tool) => {
+          const Icon = tool.icon
+          const label = tool.count ? `${tool.label} ${tool.count}` : tool.label
+          const stash = tool.label === 'Stash'
+          const help = stash ? 'Stash all changes including untracked files' : label
 
-        <div className="mx-1 h-5 w-px shrink-0 bg-edge" />
-
-        {renderTool('Branch', GitBranchPlus, onNewBranch)}
-        {renderTool('Tag', Tag, onNewTag)}
-        {renderTool('Stash', Archive, repo.tree.count > 0 ? onStash : undefined)}
+          return (
+            <div key={tool.label} className="flex items-center">
+              {tool.dividerBefore && <div className="mx-1.5 h-5 w-px bg-edge" />}
+              <button
+                type="button"
+                title={tool.disabledReason ? `${label} · ${tool.disabledReason}` : help}
+                aria-label={compact ? label : undefined}
+                disabled={Boolean(tool.disabledReason)}
+                onClick={tool.run}
+                className="button-plain px-2 disabled:opacity-70"
+              >
+                <Icon size={16} className={compact ? 'text-silver' : 'text-muted'} />
+                {!compact && tool.label}
+                {!!tool.count && (
+                  <span aria-hidden={compact} className="font-mono text-[12px] tabular-nums">
+                    {tool.count}
+                  </span>
+                )}
+              </button>
+              {stash && onNameStash && !tool.disabledReason && (
+                <button
+                  type="button"
+                  title="Stash with description"
+                  onClick={onNameStash}
+                  className="icon-button h-8 w-6"
+                >
+                  <ChevronDown size={14} />
+                </button>
+              )}
+            </div>
+          )
+        })}
+        {visibleCount < tools.length && (
+          <button
+            type="button"
+            title="More Git actions"
+            aria-haspopup="menu"
+            onClick={showMore}
+            className="icon-button size-8"
+          >
+            <Ellipsis size={17} />
+          </button>
+        )}
       </div>
 
-      <div className="flex shrink-0 items-center gap-0.5 pl-1">
+      <div className="ml-auto flex shrink-0 items-center gap-1">
         <button
           type="button"
           title="Refresh (F5)"
           onClick={onRefresh}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-ink cursor-pointer"
+          className="icon-button size-8"
         >
           <RefreshCw size={15} />
         </button>
+        <div className="mx-0.5 h-5 w-px bg-edge" />
 
-        <div className="mx-0.5 h-5 w-px shrink-0 bg-edge" />
+        {single && (
+          <button
+            type="button"
+            title="Show graph"
+            aria-pressed={!showDetails && !centerOpen}
+            onClick={onShowGraph}
+            className="button-plain px-2 text-muted aria-pressed:bg-raised aria-pressed:text-ink"
+          >
+            <GitGraph size={16} />
+            {showLabels && 'Graph'}
+          </button>
+        )}
 
-        {single ? (
-          <>
-            <button
-              type="button"
-              title="Show graph"
-              aria-pressed={!showDetails && !centerOpen}
-              onClick={onShowGraph}
+        <button
+          type="button"
+          title={changesLabel}
+          aria-label={!showLabels ? changesLabel : undefined}
+          aria-pressed={showDetails && changesSelected}
+          onClick={onShowChanges}
+          className="button-plain gap-1.5 px-2 text-silver aria-pressed:bg-raised aria-pressed:text-ink"
+        >
+          <FileDiff
+            size={16}
+            className={
+              hasConflicts || (showDetails && changesSelected) ? 'text-accent' : 'text-muted'
+            }
+          />
+          {showLabels && 'Changes'}
+          {count > 0 && (
+            <span
+              aria-hidden={!showLabels}
               className={[
-                'inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-hover cursor-pointer',
-                !showDetails && !centerOpen ? 'bg-raised text-ink' : 'text-muted hover:text-ink',
+                'rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold leading-tight tabular-nums',
+                hasConflicts ? 'bg-accent/15 text-accent' : 'bg-base/70 text-silver',
               ].join(' ')}
             >
-              <GitGraph size={17} />
-            </button>
+              {count}
+            </span>
+          )}
+        </button>
 
-            {renderTool('Changes', FileDiff, onShowChanges, {
-              active: showDetails && changesSelected,
-              badge: repo.tree.count,
-              alert: repo.tree.hasConflicts,
-              showWideBadge: true,
-            })}
-
-            {detailsKind !== 'changes' && (
-              <button
-                type="button"
-                title={detailsKind === 'compare' ? 'Show comparison' : 'Show commit details'}
-                aria-pressed={showDetails}
-                onClick={onToggleDetails}
-                className={[
-                  'inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-hover cursor-pointer',
-                  showDetails ? 'bg-raised text-ink' : 'text-muted hover:text-ink',
-                ].join(' ')}
-              >
-                <PanelRight size={17} />
-              </button>
-            )}
-          </>
-        ) : (
-          <>
-            {renderTool('Changes', FileDiff, onShowChanges, {
-              active: showDetails && changesSelected,
-              badge: repo.tree.count,
-              alert: repo.tree.hasConflicts,
-              showWideBadge: true,
-            })}
-
-            <button
-              type="button"
-              title="Toggle details"
-              aria-pressed={showDetails}
-              onClick={onToggleDetails}
-              className={[
-                'inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-hover cursor-pointer',
-                showDetails ? 'bg-raised text-ink' : 'text-muted hover:text-ink',
-              ].join(' ')}
-            >
-              <PanelRight size={17} />
-            </button>
-          </>
+        {(!single || detailsKind !== 'changes') && (
+          <button
+            type="button"
+            title={
+              !single
+                ? 'Toggle details'
+                : detailsKind === 'compare'
+                  ? 'Show comparison'
+                  : 'Show commit details'
+            }
+            aria-pressed={showDetails && (!single || !changesSelected)}
+            onClick={onToggleDetails}
+            className="icon-button size-8 aria-pressed:bg-raised aria-pressed:text-ink"
+          >
+            <PanelRight size={17} />
+          </button>
         )}
       </div>
     </div>
