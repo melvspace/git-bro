@@ -46,21 +46,29 @@ afterEach(() => {
 describe('GIT3 UI components', () => {
   it('renders GIT3 branding and recent repositories on HomeView', () => {
     const onOpenRecent = vi.fn()
+    const onRemoveRecent = vi.fn()
+
     render(
       <HomeView
         recent={['/code/alpha', '/code/beta']}
         onOpen={vi.fn()}
         onClone={vi.fn()}
         onOpenRecent={onOpenRecent}
-        onRemoveRecent={vi.fn()}
+        onRemoveRecent={onRemoveRecent}
       />,
     )
 
     expect(screen.getByText('GIT3')).toBeTruthy()
-    const recentBtn = screen.getByRole('button', { name: /alpha/ })
+    const recentBtn = screen.getByRole('button', { name: /^alpha/ })
     expect(recentBtn.tagName).toBe('BUTTON')
     fireEvent.click(recentBtn)
     expect(onOpenRecent).toHaveBeenCalledWith('/code/alpha')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Remove alpha from recents' }),
+    )
+    expect(onRemoveRecent).toHaveBeenCalledWith('/code/alpha')
+    expect(onOpenRecent).toHaveBeenCalledTimes(1)
   })
 
   it('supports inline partial hunk/line selection and adapts layout to DiffPane container width', () => {
